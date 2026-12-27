@@ -1,0 +1,11 @@
+.DS_Store
+Powerform.app/
+Freeform.app/
+Powerform.apk
+build/
+data/
+android/build/
+android/gen/
+android/assets/
+android/debug.keystore
+*.log

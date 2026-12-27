@@ -1,0 +1,3881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Powerform Pad — Tablet Pen &amp; Trackpad</title>
+<style>
+  :root {
+    --bg: #141416;
+    --surface: rgba(34, 34, 38, 0.92);
+    --surface-solid: #242428;
+    --border: rgba(255, 255, 255, 0.12);
+    --text: #f5f5f7;
+    --muted: #98989f;
+    --accent: #0a84ff;
+    --green: #30d158;
+    --red: #ff453a;
+    --amber: #ffd60a;
+  }
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    touch-action: none;
+  }
+  .pad-shell {
+    position: relative;
+    width: 100%;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Top Bar */
+  .topbar {
+    position: relative;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: max(8px, env(safe-area-inset-top)) 12px 8px;
+    background: var(--surface);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--red);
+    box-shadow: 0 0 8px rgba(255, 69, 58, 0.7);
+  }
+  .status-pill.connected .status-dot {
+    background: var(--green);
+    box-shadow: 0 0 8px rgba(48, 209, 88, 0.8);
+  }
+  .device-pill {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .device-pill:active { transform: scale(0.97); }
+  .device-pill.connected {
+    background: rgba(48, 209, 88, 0.14);
+    border-color: rgba(48, 209, 88, 0.45);
+    color: #9ff5b6;
+  }
+  .devices-popover {
+    position: fixed;
+    top: calc(max(8px, env(safe-area-inset-top)) + 44px);
+    left: 12px;
+    width: 320px;
+    max-width: calc(100vw - 24px);
+    background: var(--surface-solid);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 16px;
+    padding: 14px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    z-index: 45;
+  }
+  .devices-popover.hidden { display: none; }
+  .devices-popover h4 {
+    margin: 0 0 8px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  .device-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 180px;
+    overflow-y: auto;
+    margin-bottom: 12px;
+  }
+  .device-empty {
+    font-size: 12.5px;
+    color: var(--muted);
+    padding: 8px 4px;
+  }
+  .device-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.04);
+    cursor: pointer;
+  }
+  .device-item.active {
+    background: rgba(10, 132, 255, 0.18);
+    border-color: rgba(10, 132, 255, 0.65);
+  }
+  .device-item-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .device-item-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .device-item-host {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .device-del-btn {
+    border: 1px solid transparent;
+    background: rgba(255, 69, 58, 0.14);
+    color: #ff8a80;
+    border-radius: 7px;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .device-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .device-form-label {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-bottom: -4px;
+  }
+  .top-input, .top-select {
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: rgba(0, 0, 0, 0.35);
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .top-input {
+    width: 100%;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .top-input:focus, .top-select:focus {
+    border-color: var(--accent);
+  }
+  .top-select {
+    max-width: 180px;
+    min-width: 110px;
+  }
+  .top-btn {
+    height: 32px;
+    padding: 0 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .top-btn:active { transform: scale(0.97); }
+  .top-btn.active {
+    background: rgba(10, 132, 255, 0.25);
+    border-color: rgba(10, 132, 255, 0.7);
+    color: #8cc8ff;
+  }
+  .spacer { flex: 1; }
+  .mode-switcher {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border);
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .mode-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 26px;
+    padding: 0 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .mode-tab.active {
+    background: var(--accent);
+    color: #ffffff;
+  }
+  .mode-tab:not(.active):hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  /* Canvas Stage */
+  .stage {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    overflow: hidden;
+    touch-action: none;
+    background: radial-gradient(circle at 50% 45%, #1c1c20 0%, #121214 100%);
+  }
+  #padCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: crosshair;
+  }
+  .toast {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(28, 28, 32, 0.9);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    z-index: 15;
+  }
+  .toast.show { opacity: 1; }
+
+  /* Bottom Floating 3D Ribbon */
+  .ribbon-wrap {
+    position: absolute;
+    left: 50%;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: 25;
+    max-width: calc(100vw - 20px);
+  }
+  .ribbon {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 22px;
+    background: linear-gradient(180deg, rgba(46, 46, 52, 0.95) 0%, rgba(26, 26, 30, 0.96) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow:
+      0 14px 36px rgba(0, 0, 0, 0.55),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    overflow-x: auto;
+  }
+  .tool-btn {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    border: 1px solid transparent;
+    background: rgba(255, 255, 255, 0.05);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+  }
+  .tool-btn img {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+    pointer-events: none;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
+  }
+  .tool-btn.active {
+    background: rgba(10, 132, 255, 0.24);
+    border-color: rgba(10, 132, 255, 0.75);
+    transform: translateY(-2px);
+  }
+  .divider {
+    width: 1px;
+    height: 28px;
+    background: var(--border);
+    flex-shrink: 0;
+    margin: 0 2px;
+  }
+  .swatch {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.25);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.12s ease;
+  }
+  .swatch.active {
+    transform: scale(1.18);
+    border-color: #ffffff;
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  .width-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: rgba(255, 255, 255, 0.05);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .width-btn.active {
+    background: rgba(255, 255, 255, 0.15);
+    border-color: rgba(255, 255, 255, 0.35);
+  }
+  .width-dot {
+    border-radius: 50%;
+    background: var(--text);
+  }
+  .hist-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .hist-btn:disabled { opacity: 0.35; cursor: default; }
+
+  /* Calibration Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.65);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+    padding: 16px;
+  }
+  .modal-backdrop.hidden { display: none; }
+  .modal {
+    width: 100%;
+    max-width: 480px;
+    background: var(--surface-solid);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 18px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  }
+  .modal h3 { margin: 0 0 4px; font-size: 16px; }
+  .modal p { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+  #calibPadCanvas {
+    width: 100%;
+    height: 200px;
+    background: #141416;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    display: block;
+    touch-action: none;
+  }
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  /* Topbar Dropdown Menus */
+  .menu-wrap {
+    position: relative;
+    display: inline-flex;
+  }
+  .dropdown-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 176px;
+    background: var(--surface-solid);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 12px;
+    padding: 6px;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+    z-index: 45;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .dropdown-menu.hidden { display: none; }
+  .dropdown-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+  }
+  .dropdown-item:hover, .dropdown-item:active {
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .dropdown-sub {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* Shape Picker Popover */
+  .shape-popover {
+    position: fixed;
+    top: calc(max(8px, env(safe-area-inset-top)) + 48px);
+    right: 12px;
+    width: 440px;
+    max-width: calc(100vw - 24px);
+    max-height: min(520px, calc(100dvh - 120px));
+    background: var(--surface-solid);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 16px;
+    padding: 12px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+    z-index: 48;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .shape-popover.hidden { display: none; }
+  .shape-popover-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .shape-popover-body {
+    display: flex;
+    gap: 10px;
+    min-height: 260px;
+    flex: 1;
+    overflow: hidden;
+  }
+  .shape-cats {
+    width: 146px;
+    flex-shrink: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding-right: 4px;
+    border-right: 1px solid var(--border);
+  }
+  .shape-cat-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 8px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .shape-cat-btn.active {
+    background: rgba(10, 132, 255, 0.22);
+    color: #8cc8ff;
+    font-weight: 600;
+  }
+  .shape-cat-count {
+    font-size: 10.5px;
+    opacity: 0.7;
+  }
+  .shape-grid-wrap {
+    flex: 1;
+    overflow-y: auto;
+  }
+  .shape-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+    gap: 6px;
+  }
+  .shape-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px 4px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text);
+    cursor: pointer;
+  }
+  .shape-cell:hover, .shape-cell:active {
+    background: rgba(10, 132, 255, 0.22);
+    border-color: rgba(10, 132, 255, 0.6);
+  }
+  .shape-cell svg {
+    width: 28px;
+    height: 28px;
+    fill: currentColor;
+  }
+  .shape-cell-name {
+    font-size: 10px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  /* Text Box & Molecule Modals */
+  .text-modal-area {
+    width: 100%;
+    min-height: 96px;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: #141416;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 14px;
+    resize: vertical;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .text-modal-area:focus { border-color: var(--accent); }
+  .mol-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .mol-pill {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .mol-pill.active {
+    background: rgba(10, 132, 255, 0.25);
+    border-color: rgba(10, 132, 255, 0.7);
+    color: #8cc8ff;
+  }
+  #molPadCanvas {
+    width: 100%;
+    height: 210px;
+    background: #141416;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    display: block;
+    touch-action: none;
+    cursor: crosshair;
+  }
+  .mol-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  /* Floating Selection Action Bar */
+  .sticky-palette {
+    position: absolute;
+    z-index: 22;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(36, 36, 40, 0.94);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    padding: 5px 8px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    max-width: calc(100vw - 16px);
+    overflow-x: auto;
+  }
+  .sticky-palette.hidden { display: none; }
+  .item-action-bar {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+  .sticky-swatch {
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    border: 1.5px solid rgba(0, 0, 0, 0.25);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.12s ease;
+  }
+  .sticky-swatch:hover { transform: scale(1.12); }
+  .sticky-swatch.selected { border: 2px solid #1c1c1e; box-shadow: 0 0 0 1.5px var(--accent); }
+  .action-bar-sep {
+    width: 1px;
+    height: 16px;
+    background: rgba(255, 255, 255, 0.16);
+    margin: 0 2px;
+    flex-shrink: 0;
+  }
+  .action-bar-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px;
+    border: none;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.92);
+    background: rgba(255, 255, 255, 0.1);
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background 0.12s ease, color 0.12s ease;
+  }
+  .action-bar-btn:hover { background: rgba(255, 255, 255, 0.2); }
+  .action-bar-btn.danger:hover { background: rgba(255, 69, 58, 0.28); color: #ff6961; }
+  .shape-swatches-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .shape-color-picker {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 1.5px solid rgba(255, 255, 255, 0.3);
+    border-radius: 999px;
+    background: transparent;
+    cursor: pointer;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .shape-color-picker::-webkit-color-swatch-wrapper { padding: 0; }
+  .shape-color-picker::-webkit-color-swatch { border: none; border-radius: 999px; }
+  .action-rot-control {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .action-rot-slider {
+    width: 68px;
+    height: 4px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .action-rot-input {
+    width: 40px;
+    height: 22px;
+    padding: 0 4px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.92);
+    font-size: 11px;
+    font-weight: 500;
+    text-align: right;
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+  .action-rot-input::-webkit-inner-spin-button,
+  .action-rot-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .action-rot-deg {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.65);
+    margin-right: 2px;
+  }
+</style>
+</head>
+<body>
+<div class="pad-shell">
+  <header class="topbar">
+    <nav class="mode-switcher" aria-label="View Mode">
+      <span class="mode-tab active">Trackpad</span>
+      <a class="mode-tab" href="index.html">Full Board</a>
+    </nav>
+
+    <div class="status-pill" id="statusPill">
+      <span class="status-dot"></span>
+      <span id="statusText">Offline</span>
+    </div>
+
+    <button id="devicePillBtn" class="device-pill" type="button">Pair Device</button>
+
+    <select id="boardSelect" class="top-select" title="Active Board"></select>
+
+    <button id="fingerToggleBtn" class="top-btn" type="button" title="Palm rejection: finger pans Mac viewport">Finger: Pan</button>
+    <button id="calibrateBtn" class="top-btn" type="button">Calibrate</button>
+
+    <div class="spacer"></div>
+
+    <div class="menu-wrap">
+      <button id="insertMenuBtn" class="top-btn active" type="button">+ Insert</button>
+      <div id="insertDropdown" class="dropdown-menu hidden" role="menu">
+        <button id="btnInsertSticky" class="dropdown-item" type="button" role="menuitem"><span>Sticky Note</span><span class="dropdown-sub">Yellow</span></button>
+        <button id="btnInsertText" class="dropdown-item" type="button" role="menuitem"><span>Text Box</span><span class="dropdown-sub">Editable</span></button>
+        <button id="btnInsertShape" class="dropdown-item" type="button" role="menuitem"><span>Shapes</span><span class="dropdown-sub">814</span></button>
+        <button id="btnInsertMolecule" class="dropdown-item" type="button" role="menuitem"><span>Molecule</span><span class="dropdown-sub">Chem</span></button>
+      </div>
+    </div>
+
+    <div class="menu-wrap">
+      <button id="exportMenuBtn" class="top-btn" type="button">Export</button>
+      <div id="exportDropdown" class="dropdown-menu hidden" role="menu">
+        <button id="btnExportJson" class="dropdown-item" type="button" role="menuitem"><span>Export JSON</span><span class="dropdown-sub">v1</span></button>
+        <button id="btnExportMarkdown" class="dropdown-item" type="button" role="menuitem"><span>Export Markdown</span><span class="dropdown-sub">.md</span></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Devices Pairing Popover -->
+  <div id="devicesPopover" class="devices-popover hidden" role="dialog" aria-label="Paired Devices">
+    <h4>Saved Devices</h4>
+    <div id="savedDevicesList" class="device-list"></div>
+    <div class="device-form">
+      <span class="device-form-label">Device Name</span>
+      <input id="deviceNameInput" class="top-input" type="text" placeholder="e.g. My Mac" autocomplete="off" spellcheck="false">
+      <span class="device-form-label">Host or IP</span>
+      <input id="deviceHostInput" class="top-input" type="text" placeholder="e.g. 192.168.0.5 or Mac.local" autocomplete="off" spellcheck="false">
+      <button id="btnSaveDevice" class="top-btn active" type="button">Save &amp; Connect</button>
+    </div>
+  </div>
+
+  <main class="stage" id="stage">
+    <canvas id="padCanvas"></canvas>
+    <div class="sticky-palette hidden" id="stickyPalette">
+      <div class="item-action-bar" id="itemActionBar"></div>
+    </div>
+    <div class="toast" id="toast"></div>
+  </main>
+
+  <div class="ribbon-wrap">
+    <div class="ribbon">
+      <button class="tool-btn" data-tool="select" title="Select">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4.5 2.8v13.4l3.5-3.4 2.3 4.6 1.9-.9-2.3-4.6h4.6z"/>
+        </svg>
+      </button>
+      <button class="tool-btn active" data-tool="pen" title="Pen">
+        <img src="assets/icons/pen.png" alt="Pen">
+      </button>
+      <button class="tool-btn" data-tool="highlighter" title="Highlighter">
+        <img src="assets/icons/highlighter.png" alt="Highlighter">
+      </button>
+      <button class="tool-btn" data-tool="eraser" title="Eraser">
+        <img src="assets/icons/eraser.png" alt="Eraser">
+      </button>
+      <button class="tool-btn" data-tool="lasso" title="Lasso Select">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 4C6.5 4 3 7.1 3 11s3.5 7 9 7c2.3 0 4.4-.5 6-1.5" stroke-dasharray="3 2.5"/>
+          <path d="M18 16.5c1.8-1.2 3-3.2 3-5.5 0-3.9-3.5-7-9-7" stroke-dasharray="3 2.5"/>
+          <circle cx="10.5" cy="18.5" r="2"/>
+          <path d="M12.2 19.5c1.3 1 2.6 1.5 4.3 1.5"/>
+        </svg>
+      </button>
+
+      <div class="divider"></div>
+
+      <button class="swatch active" data-color="#5ac8f5" style="background:#5ac8f5" title="Blue"></button>
+      <button class="swatch" data-color="#ff375f" style="background:#ff375f" title="Red"></button>
+      <button class="swatch" data-color="#ff9f0a" style="background:#ff9f0a" title="Orange"></button>
+      <button class="swatch" data-color="#32d74b" style="background:#32d74b" title="Green"></button>
+      <button class="swatch" data-color="#ffffff" style="background:#ffffff" title="White"></button>
+      <button class="swatch" data-color="#1c1c1e" style="background:#1c1c1e" title="Black"></button>
+
+      <div class="divider"></div>
+
+      <button class="width-btn" data-width="2" title="Fine"><span class="width-dot" style="width:4px;height:4px"></span></button>
+      <button class="width-btn active" data-width="4" title="Medium"><span class="width-dot" style="width:7px;height:7px"></span></button>
+      <button class="width-btn" data-width="8" title="Bold"><span class="width-dot" style="width:11px;height:11px"></span></button>
+      <button class="width-btn" data-width="14" title="Heavy"><span class="width-dot" style="width:15px;height:15px"></span></button>
+
+      <div class="divider"></div>
+
+      <button id="undoBtn" class="hist-btn" type="button" title="Undo" disabled>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5H10a3.5 3.5 0 1 1 0 7H7"/><path d="M6 4L3.5 6.5 6 9"/></svg>
+      </button>
+      <button id="redoBtn" class="hist-btn" type="button" title="Redo" disabled>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 6.5H6a3.5 3.5 0 1 0 0 7h3"/><path d="M10 4l2.5 2.5L10 9"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Shape Picker Popover (814-shape library) -->
+<div class="shape-popover hidden" id="shapePopover" role="dialog" aria-label="Shape Library">
+  <div class="shape-popover-head">
+    <input id="shapeSearchInput" class="top-input" type="search" placeholder="Search 814 shapes..." autocomplete="off" spellcheck="false">
+    <button id="shapeCloseBtn" class="top-btn" type="button">Close</button>
+  </div>
+  <div class="shape-popover-body">
+    <div id="shapeCats" class="shape-cats"></div>
+    <div class="shape-grid-wrap">
+      <div id="shapeGrid" class="shape-grid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Text Box Modal -->
+<div class="modal-backdrop hidden" id="textModal" role="dialog" aria-modal="true" aria-label="Insert Text Box">
+  <div class="modal">
+    <h3>Insert Text Box</h3>
+    <p>Placed at the center of your Mac's current viewport.</p>
+    <textarea id="textModalInput" class="text-modal-area" placeholder="Type text (optional)..."></textarea>
+    <div class="modal-actions">
+      <button class="top-btn" id="textCancelBtn" type="button">Cancel</button>
+      <button class="top-btn active" id="textInsertBtn" type="button">Insert</button>
+    </div>
+  </div>
+</div>
+
+<!-- Molecule Builder Modal -->
+<div class="modal-backdrop hidden" id="molModal" role="dialog" aria-modal="true" aria-label="Molecule Builder">
+  <div class="modal">
+    <h3>Molecule Builder</h3>
+    <p>Tap a preset or draw atoms &amp; bonds, then insert onto your Mac board.</p>
+    <div class="mol-toolbar">
+      <button class="mol-pill" type="button" data-mol-preset="ethanol">Ethanol</button>
+      <button class="mol-pill" type="button" data-mol-preset="benzene">Benzene</button>
+      <button class="mol-pill" type="button" data-mol-preset="aspirin">Aspirin</button>
+      <button class="mol-pill" type="button" data-mol-preset="caffeine">Caffeine</button>
+    </div>
+    <div class="mol-toolbar">
+      <button class="mol-pill active" type="button" data-mol-el="C">C</button>
+      <button class="mol-pill" type="button" data-mol-el="N">N</button>
+      <button class="mol-pill" type="button" data-mol-el="O">O</button>
+      <button class="mol-pill" type="button" data-mol-el="S">S</button>
+      <button class="mol-pill" type="button" data-mol-el="Cl">Cl</button>
+      <button class="mol-pill active" type="button" data-mol-order="1">Single</button>
+      <button class="mol-pill" type="button" data-mol-order="2">Double</button>
+      <button class="mol-pill" type="button" id="molClearBtn">Clear</button>
+    </div>
+    <canvas id="molPadCanvas" width="440" height="210"></canvas>
+    <div class="mol-meta">
+      <span id="molSmilesReadout">SMILES: —</span>
+      <span id="molCountBadge">0 atoms · 0 bonds</span>
+    </div>
+    <div class="modal-actions">
+      <button class="top-btn" id="molCancelBtn" type="button">Cancel</button>
+      <button class="top-btn active" id="molInsertBtn" type="button" disabled>Insert Molecule</button>
+    </div>
+  </div>
+</div>
+
+<!-- Scribble Calibration Modal -->
+<div class="modal-backdrop hidden" id="calibModal">
+  <div class="modal">
+    <h3 id="calibTitle">Calibrate Scribble-to-Erase</h3>
+    <p id="calibDesc">Step 1 of 2: Draw 2+ normal cursive strokes below.</p>
+    <canvas id="calibPadCanvas" width="440" height="200"></canvas>
+    <div class="modal-actions">
+      <button class="top-btn" id="calibResetBtn" type="button">Reset</button>
+      <button class="top-btn" id="calibClearBtn" type="button">Clear</button>
+      <button class="top-btn" id="calibCancelBtn" type="button">Cancel</button>
+      <button class="top-btn active" id="calibNextBtn" type="button">Next</button>
+    </div>
+  </div>
+</div>
+
+<script src="assets/shapes.js"></script>
+<script>
+'use strict';
+(function () {
+  const DEVICES_KEY = 'powerform-pad:devices';
+  const ACTIVE_DEVICE_KEY = 'powerform-pad:activeDeviceId';
+  const SCRIBBLE_CONFIG_KEY = 'freeform-replica:scribble-config';
+  const SCRIBBLE_DEFAULTS = {
+    minPoints: 8,
+    minSegmentLength: 4,
+    minReversals: 6,
+    minDensity: 3.1,
+    minSelfCrossings: 4,
+    minPathLength: 70,
+    overlapPadding: 6,
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const uid = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  function normalizeWsUrl(raw) {
+    let s = String(raw || '').trim();
+    if (!s) return '';
+    if (/^https:\/\//i.test(s)) {
+      s = 'wss://' + s.slice(8);
+    } else if (/^http:\/\//i.test(s)) {
+      s = 'ws://' + s.slice(7);
+    } else if (!/^wss?:\/\//i.test(s)) {
+      const hostPort = s.split('/')[0];
+      if (hostPort.includes(':')) {
+        s = 'ws://' + s;
+      } else {
+        s = 'ws://' + s + ':3456';
+      }
+    }
+    return s;
+  }
+
+  function loadDevices() {
+    try {
+      const raw = localStorage.getItem(DEVICES_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveDevices(list) {
+    try { localStorage.setItem(DEVICES_KEY, JSON.stringify(list)); } catch {}
+  }
+
+  function getActiveDeviceId() {
+    try { return localStorage.getItem(ACTIVE_DEVICE_KEY) || ''; } catch { return ''; }
+  }
+
+  function setActiveDeviceId(id) {
+    try {
+      if (id) localStorage.setItem(ACTIVE_DEVICE_KEY, id);
+      else localStorage.removeItem(ACTIVE_DEVICE_KEY);
+    } catch {}
+  }
+
+  function getActiveDevice() {
+    const id = getActiveDeviceId();
+    if (!id) return null;
+    return loadDevices().find(d => d.id === id) || null;
+  }
+
+  function loadScribbleConfig() {
+    try {
+      const raw = localStorage.getItem(SCRIBBLE_CONFIG_KEY);
+      if (!raw) return Object.assign({}, SCRIBBLE_DEFAULTS);
+      return Object.assign({}, SCRIBBLE_DEFAULTS, JSON.parse(raw) || {});
+    } catch {
+      return Object.assign({}, SCRIBBLE_DEFAULTS);
+    }
+  }
+
+  const state = {
+    ws: null,
+    connected: false,
+    serverUrl: '',
+    boards: [],
+    activeBoardId: null,
+    macViewport: { panX: 0, panY: 0, zoom: 1, width: 1200, height: 800 },
+    tool: 'pen',
+    color: '#5ac8f5',
+    hlColor: '#fff176',
+    width: 4,
+    fingerDraw: false,
+    scribbleConfig: loadScribbleConfig(),
+    undoStack: [],
+    redoStack: [],
+    liveStroke: null,
+    lassoPoints: null,
+    selectedIds: new Set(),
+    activePointer: null,
+    cursorTimer: 0,
+    reconnectTimer: null,
+  };
+
+  // ---------- Toast ----------
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = $('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+
+  // ---------- Board Helpers ----------
+  function currentBoard() {
+    return state.boards.find(b => b.id === state.activeBoardId) || state.boards[0] || null;
+  }
+
+  function refreshBoardSelector() {
+    const sel = $('boardSelect');
+    if (!sel) return;
+    sel.innerHTML = '';
+    if (state.boards.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'No boards synced';
+      sel.appendChild(opt);
+      return;
+    }
+    for (const b of state.boards) {
+      const opt = document.createElement('option');
+      opt.value = b.id;
+      opt.textContent = b.title || 'Untitled';
+      if (b.id === state.activeBoardId) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  }
+
+  function pushUndoSnapshot() {
+    const b = currentBoard();
+    if (!b) return;
+    state.undoStack.push(JSON.stringify(b.items || []));
+    if (state.undoStack.length > 50) state.undoStack.shift();
+    state.redoStack.length = 0;
+    updateHistoryButtons();
+  }
+
+  function updateHistoryButtons() {
+    $('undoBtn').disabled = state.undoStack.length === 0;
+    $('redoBtn').disabled = state.redoStack.length === 0;
+  }
+
+  function pruneSelection(b) {
+    if (!b || !Array.isArray(b.items)) { state.selectedIds.clear(); return; }
+    const ids = new Set(b.items.map(i => i.id));
+    for (const id of Array.from(state.selectedIds)) {
+      if (!ids.has(id)) state.selectedIds.delete(id);
+    }
+  }
+
+  function undo() {
+    const b = currentBoard();
+    if (!b || state.undoStack.length === 0) return;
+    state.redoStack.push(JSON.stringify(b.items || []));
+    b.items = JSON.parse(state.undoStack.pop());
+    b.updatedAt = Date.now();
+    pruneSelection(b);
+    updateHistoryButtons();
+    sendBoardUpdate(b);
+    render();
+  }
+
+  function redo() {
+    const b = currentBoard();
+    if (!b || state.redoStack.length === 0) return;
+    state.undoStack.push(JSON.stringify(b.items || []));
+    b.items = JSON.parse(state.redoStack.pop());
+    b.updatedAt = Date.now();
+    pruneSelection(b);
+    updateHistoryButtons();
+    sendBoardUpdate(b);
+    render();
+  }
+
+  // ---------- Pad <-> Mac World Transform ----------
+  function computePadTransform(canvasW, canvasH, vp) {
+    const vw = Math.max(200, vp.width || 1200);
+    const vh = Math.max(150, vp.height || 800);
+    const zoom = Math.max(0.05, vp.zoom || 1);
+    const panX = vp.panX || 0;
+    const panY = vp.panY || 0;
+
+    // Mac viewport corners in world coordinates
+    const worldX = -panX / zoom;
+    const worldY = -panY / zoom;
+    const worldW = vw / zoom;
+    const worldH = vh / zoom;
+
+    const padMargin = 28;
+    const availW = Math.max(100, canvasW - padMargin * 2);
+    const availH = Math.max(100, canvasH - padMargin * 2);
+    const scale = Math.min(availW / worldW, availH / worldH);
+
+    const frameW = worldW * scale;
+    const frameH = worldH * scale;
+    const frameX = (canvasW - frameW) / 2;
+    const frameY = (canvasH - frameH) / 2;
+
+    return {
+      scale,
+      worldX,
+      worldY,
+      worldW,
+      worldH,
+      frameX,
+      frameY,
+      frameW,
+      frameH,
+      worldToPad(wx, wy) {
+        return {
+          x: frameX + (wx - worldX) * scale,
+          y: frameY + (wy - worldY) * scale,
+        };
+      },
+      padToWorld(px, py) {
+        return {
+          x: worldX + (px - frameX) / scale,
+          y: worldY + (py - frameY) / scale,
+        };
+      },
+    };
+  }
+
+  // ---------- Scribble-to-Erase Detection ----------
+  function computeStrokeMetrics(points, minSegLen = SCRIBBLE_DEFAULTS.minSegmentLength) {
+    if (!points || points.length < 2) {
+      return { pathLength: 0, reversals: 0, density: 0, selfCrossings: 0 };
+    }
+    const pts = [points[0]];
+    for (let i = 1; i < points.length; i++) {
+      const prev = pts[pts.length - 1];
+      if (Math.hypot(points[i].x - prev.x, points[i].y - prev.y) >= minSegLen) {
+        pts.push(points[i]);
+      }
+    }
+    let pathLength = 0;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y > maxY) maxY = p.y;
+      if (i > 0) pathLength += Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y);
+    }
+    let reversals = 0;
+    for (let i = 2; i < pts.length; i++) {
+      const dx1 = pts[i - 1].x - pts[i - 2].x;
+      const dy1 = pts[i - 1].y - pts[i - 2].y;
+      const dx2 = pts[i].x - pts[i - 1].x;
+      const dy2 = pts[i].y - pts[i - 1].y;
+      const m1 = Math.hypot(dx1, dy1);
+      const m2 = Math.hypot(dx2, dy2);
+      if (m1 > 0 && m2 > 0 && (dx1 * dx2 + dy1 * dy2) / (m1 * m2) < -0.35) {
+        reversals++;
+      }
+    }
+    let selfCrossings = 0;
+    for (let i = 0; i < pts.length - 3; i++) {
+      for (let j = i + 2; j < pts.length - 1; j++) {
+        if (segmentsIntersect(pts[i], pts[i + 1], pts[j], pts[j + 1])) selfCrossings++;
+      }
+    }
+    const diag = Math.max(12, Math.hypot(maxX - minX, maxY - minY));
+    return { pathLength, reversals, density: pathLength / diag, selfCrossings };
+  }
+
+  function segmentsIntersect(a, b, c, d) {
+    const ccw = (p1, p2, p3) => (p3.y - p1.y) * (p2.x - p1.x) > (p2.y - p1.y) * (p3.x - p1.x);
+    return ccw(a, c, d) !== ccw(b, c, d) && ccw(a, b, c) !== ccw(a, b, d);
+  }
+
+  function pointToSegDist(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq === 0) return Math.hypot(px - ax, py - ay);
+    const t = clamp(((px - ax) * dx + (py - ay) * dy) / lenSq, 0, 1);
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  }
+
+  function itemBounds(item) {
+    if (item.type === 'stroke') {
+      const pts = item.points || [];
+      if (!pts.length) return { x: 0, y: 0, w: 0, h: 0 };
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const p of pts) {
+        if (p.x < x0) x0 = p.x;
+        if (p.y < y0) y0 = p.y;
+        if (p.x > x1) x1 = p.x;
+        if (p.y > y1) y1 = p.y;
+      }
+      const pad = (item.width || 4) / 2 + 2;
+      return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + pad * 2, h: y1 - y0 + pad * 2 };
+    }
+    return {
+      x: item.x || 0,
+      y: item.y || 0,
+      w: item.width != null ? item.width : (item.w || 160),
+      h: item.height != null ? item.height : (item.h || 120),
+    };
+  }
+
+  function findOverlappedItems(strokePoints, items, padding) {
+    const hitIds = [];
+    let sMinX = Infinity, sMinY = Infinity, sMaxX = -Infinity, sMaxY = -Infinity;
+    for (const p of strokePoints) {
+      if (p.x < sMinX) sMinX = p.x;
+      if (p.y < sMinY) sMinY = p.y;
+      if (p.x > sMaxX) sMaxX = p.x;
+      if (p.y > sMaxY) sMaxY = p.y;
+    }
+    for (const it of items) {
+      const bb = itemBounds(it);
+      if (sMaxX + padding < bb.x || sMinX - padding > bb.x + bb.w ||
+          sMaxY + padding < bb.y || sMinY - padding > bb.y + bb.h) continue;
+      if (it.type === 'stroke' && Array.isArray(it.points)) {
+        let hit = false;
+        const thresh = padding + (it.width || 4) / 2;
+        for (let i = 0; i < strokePoints.length && !hit; i++) {
+          const sp = strokePoints[i];
+          for (let j = 0; j < it.points.length; j++) {
+            const a = it.points[j];
+            const b = j + 1 < it.points.length ? it.points[j + 1] : a;
+            if (pointToSegDist(sp.x, sp.y, a.x, a.y, b.x, b.y) <= thresh) {
+              hit = true;
+              break;
+            }
+          }
+        }
+        if (hit) hitIds.push(it.id);
+      } else {
+        hitIds.push(it.id);
+      }
+    }
+    return hitIds;
+  }
+
+  function detectScribbleErase(strokePoints, items, config) {
+    const cfg = Object.assign({}, SCRIBBLE_DEFAULTS, config);
+    if (!strokePoints || strokePoints.length < cfg.minPoints) {
+      return { isScribble: false, hitIds: [] };
+    }
+    const m = computeStrokeMetrics(strokePoints, cfg.minSegmentLength);
+    const isGesture = m.pathLength >= cfg.minPathLength &&
+      m.reversals >= cfg.minReversals &&
+      m.density >= cfg.minDensity &&
+      m.selfCrossings >= cfg.minSelfCrossings;
+    if (!isGesture) return { isScribble: false, hitIds: [] };
+    const hitIds = findOverlappedItems(strokePoints, items || [], cfg.overlapPadding);
+    return { isScribble: hitIds.length > 0, hitIds };
+  }
+
+  function pointInPolygon(pt, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i].x, yi = poly[i].y;
+      const xj = poly[j].x, yj = poly[j].y;
+      const intersect = ((yi > pt.y) !== (yj > pt.y)) &&
+        (pt.x < (xj - xi) * (pt.y - yi) / ((yj - yi) || 1e-9) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function findLassoSelectedIds(poly, items) {
+    if (!poly || poly.length < 3 || !Array.isArray(items)) return new Set();
+    const sel = new Set();
+    for (const it of items) {
+      if (it.type === 'stroke' && Array.isArray(it.points) && it.points.length) {
+        if (it.points.some(p => pointInPolygon(p, poly))) {
+          sel.add(it.id);
+        }
+      } else {
+        const bb = itemBounds(it);
+        const cx = bb.x + bb.w / 2;
+        const cy = bb.y + bb.h / 2;
+        if (pointInPolygon({ x: cx, y: cy }, poly)) {
+          sel.add(it.id);
+        }
+      }
+    }
+    return sel;
+  }
+
+  function translateItem(it, dx, dy) {
+    if (it.type === 'stroke' && Array.isArray(it.points)) {
+      for (const p of it.points) {
+        p.x += dx;
+        p.y += dy;
+      }
+    } else {
+      it.x = (it.x || 0) + dx;
+      it.y = (it.y || 0) + dy;
+    }
+  }
+
+  function eraseAlong(a, c) {
+    const b = currentBoard();
+    if (!b || !Array.isArray(b.items)) return false;
+    const radius = Math.max(8, state.width * 2) / Math.max(0.2, state.macViewport.zoom || 1);
+    const before = b.items.length;
+    b.items = b.items.filter(it => {
+      if (it.type === 'stroke' && Array.isArray(it.points)) {
+        for (let i = 0; i < it.points.length; i++) {
+          const p = it.points[i];
+          if (pointToSegDist(p.x, p.y, a.x, a.y, c.x, c.y) <= radius + (it.width || 4) / 2) {
+            return false;
+          }
+        }
+        return true;
+      }
+      const bb = itemBounds(it);
+      const cx = clamp(c.x, bb.x, bb.x + bb.w);
+      const cy = clamp(c.y, bb.y, bb.y + bb.h);
+      return Math.hypot(c.x - cx, c.y - cy) > radius;
+    });
+    return b.items.length !== before;
+  }
+
+  // ---------- WebSocket Sync & Device Pairing ----------
+  function updateDevicePill() {
+    const btn = $('devicePillBtn');
+    if (!btn) return;
+    const dev = getActiveDevice();
+    btn.classList.toggle('connected', state.connected);
+    if (dev) {
+      btn.textContent = `${dev.name} · ${state.connected ? 'Connected' : 'Offline'}`;
+    } else if (state.connected && state.serverUrl) {
+      btn.textContent = 'Mac · Connected';
+    } else {
+      btn.textContent = 'Pair Device';
+    }
+  }
+
+  function renderDevicesList() {
+    const listEl = $('savedDevicesList');
+    if (!listEl) return;
+    const devices = loadDevices();
+    const activeId = getActiveDeviceId();
+    listEl.innerHTML = '';
+
+    if (devices.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'device-empty';
+      empty.textContent = 'No saved devices yet. Add your Mac below.';
+      listEl.appendChild(empty);
+      return;
+    }
+
+    for (const dev of devices) {
+      const item = document.createElement('div');
+      item.className = 'device-item' + (dev.id === activeId ? ' active' : '');
+
+      const info = document.createElement('div');
+      info.className = 'device-item-info';
+      const nameEl = document.createElement('div');
+      nameEl.className = 'device-item-name';
+      nameEl.textContent = dev.name || 'Unnamed Device';
+      const hostEl = document.createElement('div');
+      hostEl.className = 'device-item-host';
+      hostEl.textContent = dev.host || '';
+      info.appendChild(nameEl);
+      info.appendChild(hostEl);
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'device-del-btn';
+      delBtn.type = 'button';
+      delBtn.textContent = 'Delete';
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const next = loadDevices().filter(d => d.id !== dev.id);
+        saveDevices(next);
+        if (getActiveDeviceId() === dev.id) {
+          setActiveDeviceId('');
+          if (state.ws) { try { state.ws.close(); } catch {} state.ws = null; }
+          state.serverUrl = '';
+          setConnectedUI(false);
+        }
+        renderDevicesList();
+        updateDevicePill();
+      });
+
+      item.appendChild(info);
+      item.appendChild(delBtn);
+      item.addEventListener('click', () => {
+        setActiveDeviceId(dev.id);
+        renderDevicesList();
+        $('devicesPopover').classList.add('hidden');
+        connectWs(dev.host);
+      });
+      listEl.appendChild(item);
+    }
+  }
+
+  function setConnectedUI(on) {
+    state.connected = on;
+    const pill = $('statusPill');
+    const txt = $('statusText');
+    if (pill) pill.classList.toggle('connected', on);
+    if (txt) txt.textContent = on ? 'Connected' : 'Offline';
+    updateDevicePill();
+  }
+
+  function sendWs(msg) {
+    if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+      state.ws.send(JSON.stringify(msg));
+    }
+  }
+
+  function sendBoardUpdate(b) {
+    if (!b) return;
+    sendWs({
+      type: 'board-update',
+      boardId: b.id,
+      activeBoardId: b.id,
+      board: b,
+    });
+  }
+
+  function sendAwareness(payload) {
+    sendWs(Object.assign({
+      type: 'awareness',
+      role: 'pad',
+      activeBoardId: state.activeBoardId,
+    }, payload));
+  }
+
+  function connectWs(url) {
+    if (state.reconnectTimer) {
+      clearTimeout(state.reconnectTimer);
+      state.reconnectTimer = null;
+    }
+    if (state.ws) {
+      try { state.ws.close(); } catch {}
+      state.ws = null;
+    }
+
+    const cleanUrl = normalizeWsUrl(url);
+    state.serverUrl = cleanUrl;
+    if (!cleanUrl) {
+      setConnectedUI(false);
+      return;
+    }
+
+    let ws;
+    try {
+      ws = new WebSocket(cleanUrl);
+    } catch (err) {
+      setConnectedUI(false);
+      scheduleReconnect();
+      return;
+    }
+    state.ws = ws;
+
+    ws.addEventListener('open', () => {
+      setConnectedUI(true);
+      showToast('Connected to Powerform');
+      sendWs({ type: 'sync-request' });
+    });
+
+    ws.addEventListener('message', (ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch { return; }
+      if (!msg || typeof msg !== 'object') return;
+
+      if (msg.type === 'sync-state') {
+        if (Array.isArray(msg.boards)) state.boards = msg.boards;
+        if (msg.activeBoardId) state.activeBoardId = msg.activeBoardId;
+        else if (!state.activeBoardId && state.boards.length) state.activeBoardId = state.boards[0].id;
+        if (msg.boardViewport) state.macViewport = msg.boardViewport;
+        refreshBoardSelector();
+        render();
+      } else if (msg.type === 'board-update') {
+        const targetId = msg.boardId || (msg.board && msg.board.id);
+        if (targetId && msg.board) {
+          const idx = state.boards.findIndex(b => b.id === targetId);
+          if (idx >= 0) state.boards[idx] = msg.board;
+          else state.boards.push(msg.board);
+          if (!state.activeBoardId) state.activeBoardId = targetId;
+          refreshBoardSelector();
+          render();
+        }
+      } else if (msg.type === 'awareness' && msg.role === 'board') {
+        if (msg.viewport) state.macViewport = msg.viewport;
+        if (msg.activeBoardId && msg.activeBoardId !== state.activeBoardId) {
+          state.activeBoardId = msg.activeBoardId;
+          refreshBoardSelector();
+        }
+        render();
+      }
+    });
+
+    ws.addEventListener('close', () => {
+      setConnectedUI(false);
+      scheduleReconnect();
+    });
+
+    ws.addEventListener('error', () => {
+      setConnectedUI(false);
+    });
+  }
+
+  function scheduleReconnect() {
+    if (state.reconnectTimer || !state.serverUrl) return;
+    state.reconnectTimer = setTimeout(() => {
+      state.reconnectTimer = null;
+      if (state.serverUrl) connectWs(state.serverUrl);
+    }, 3000);
+  }
+
+  // ---------- Canvas Rendering ----------
+  const canvas = $('padCanvas');
+  const ctx = canvas.getContext('2d');
+
+  function render() {
+    const stage = $('stage');
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+    }
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const tf = computePadTransform(w, h, state.macViewport);
+
+    // Crisp dashed Mac viewport frame
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+    ctx.fillRect(tf.frameX, tf.frameY, tf.frameW, tf.frameH);
+    ctx.strokeStyle = 'rgba(90, 200, 245, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([7, 5]);
+    ctx.strokeRect(tf.frameX, tf.frameY, tf.frameW, tf.frameH);
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = 'rgba(152, 152, 159, 0.75)';
+    ctx.font = '11px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillText('Mac Viewport', tf.frameX + 8, Math.max(14, tf.frameY - 6));
+    ctx.restore();
+
+    // Board items preview + live stroke
+    const b = currentBoard();
+    ctx.save();
+    ctx.translate(tf.frameX - tf.worldX * tf.scale, tf.frameY - tf.worldY * tf.scale);
+    ctx.scale(tf.scale, tf.scale);
+
+    if (b && Array.isArray(b.items)) {
+      for (const item of b.items) {
+        drawItem(item);
+      }
+    }
+    if (state.liveStroke) {
+      drawStroke(state.liveStroke);
+    }
+    if (state.lassoPoints && state.lassoPoints.length > 1) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(state.lassoPoints[0].x, state.lassoPoints[0].y);
+      for (let i = 1; i < state.lassoPoints.length; i++) {
+        ctx.lineTo(state.lassoPoints[i].x, state.lassoPoints[i].y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(10, 132, 255, 0.14)';
+      ctx.fill();
+      ctx.strokeStyle = '#0a84ff';
+      ctx.lineWidth = 1.8 / tf.scale;
+      ctx.setLineDash([6 / tf.scale, 4 / tf.scale]);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    drawSelection(b, tf);
+    updateActionBar(tf);
+  }
+
+  const STICKY_COLORS = [
+    ['Yellow', '#fef08a'], ['Orange', '#fed7aa'], ['Pink', '#fbcfe8'], ['Purple', '#ddd6fe'],
+    ['Blue', '#bae6fd'], ['Green', '#bbf7d0'], ['Gray', '#e5e7eb']
+  ];
+  const SHAPE_SWATCHES = ['#5ac8f5', '#ff375f', '#ff9f0a', '#32d74b', '#bf5af2', '#ffffff', '#1c1c1e'];
+
+  function normalizeHex(hex) {
+    if (!hex || typeof hex !== 'string') return '#5ac8f5';
+    let h = hex.trim().toLowerCase();
+    if (!h.startsWith('#')) h = '#' + h;
+    if (h.length === 4) h = '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3];
+    return h.length === 7 ? h : '#5ac8f5';
+  }
+
+  function resolveStickyColor(val) {
+    if (!val) return '#fef08a';
+    const byName = STICKY_COLORS.find(c => c[0].toLowerCase() === String(val).toLowerCase());
+    return byName ? byName[1] : val;
+  }
+
+  function wrapText(text, maxW, font) {
+    ctx.font = font;
+    const paragraphs = String(text || '').split('\n');
+    const lines = [];
+    for (const para of paragraphs) {
+      const words = para.split(/[ \t]+/).filter(Boolean);
+      if (words.length === 0) {
+        lines.push('');
+        continue;
+      }
+      let line = '';
+      for (const word of words) {
+        const test = line ? line + ' ' + word : word;
+        if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = word; }
+        else line = test;
+        while (ctx.measureText(line).width > maxW && line.length > 1) {
+          let cut = line.length - 1;
+          while (cut > 1 && ctx.measureText(line.slice(0, cut)).width > maxW) cut--;
+          lines.push(line.slice(0, cut)); line = line.slice(cut);
+        }
+      }
+      if (line) lines.push(line);
+    }
+    return lines;
+  }
+
+  const BUILTIN_SHAPES = {
+    'rectangle': { id: 'builtin-rectangle', name: 'Rectangle', viewBox: '0 0 100 100', path: 'M 8 16 H 92 V 84 H 8 Z' },
+    'rounded rectangle': { id: 'builtin-rounded-rectangle', name: 'Rounded Rectangle', viewBox: '0 0 100 100', path: 'M 20 16 H 80 Q 92 16 92 28 V 72 Q 92 84 80 84 H 20 Q 8 84 8 72 V 28 Q 8 16 20 16 Z' },
+    'oval': { id: 'builtin-oval', name: 'Oval', viewBox: '0 0 100 100', path: 'M 50 12 A 42 38 0 1 1 49.99 12 Z' },
+    'polygon': { id: 'builtin-polygon', name: 'Polygon', viewBox: '0 0 100 100', path: 'M 50 8 L 90 37 L 75 84 L 25 84 L 10 37 Z' },
+    'triangle': { id: 'builtin-triangle', name: 'Triangle', viewBox: '0 0 100 100', path: 'M 50 12 L 90 84 L 10 84 Z' },
+    'right triangle': { id: 'builtin-right-triangle', name: 'Right Triangle', viewBox: '0 0 100 100', path: 'M 14 14 L 14 86 L 86 86 Z' },
+    'diamond': { id: 'builtin-diamond', name: 'Diamond', viewBox: '0 0 100 100', path: 'M 50 8 L 92 50 L 50 92 L 8 50 Z' },
+    'arrow': { id: 'builtin-arrow', name: 'Arrow', viewBox: '0 0 100 100', path: 'M 10 36 H 58 V 18 L 92 50 L 58 82 V 64 H 10 Z' },
+    'double arrow': { id: 'builtin-double-arrow', name: 'Double Arrow', viewBox: '0 0 100 100', path: 'M 8 50 L 34 22 V 38 H 66 V 22 L 92 50 L 66 78 V 62 H 34 V 78 Z' },
+    'line': { id: 'builtin-line', name: 'Line', viewBox: '0 0 100 100', path: 'M 10 86 L 86 10 L 90 14 L 14 90 Z' },
+    'line with arrowhead': { id: 'builtin-line-arrow', name: 'Line with Arrowhead', viewBox: '0 0 100 100', path: 'M 12 84 L 74 22 L 62 10 L 90 10 L 90 38 L 78 26 L 16 88 Z' },
+    'callout': { id: 'builtin-callout', name: 'Callout', viewBox: '0 0 100 100', path: 'M 18 14 H 82 Q 92 14 92 24 V 62 Q 92 72 82 72 H 44 L 24 88 L 28 72 H 18 Q 8 72 8 62 V 24 Q 8 14 18 14 Z' },
+    'quote bubble': { id: 'builtin-quote-bubble', name: 'Quote Bubble', viewBox: '0 0 100 100', path: 'M 50 14 C 75 14 92 28 92 45 C 92 62 75 76 50 76 C 44 76 38 75 33 73 L 16 86 L 22 68 C 13 62 8 54 8 45 C 8 28 25 14 50 14 Z' },
+    'star': { id: 'builtin-star', name: 'Star', viewBox: '0 0 100 100', path: 'M 50 8 L 62 35 L 92 38 L 69 58 L 76 88 L 50 72 L 24 88 L 31 58 L 8 38 L 38 35 Z' },
+    'connection line': { id: 'builtin-connection-line', name: 'Connection Line', viewBox: '0 0 100 100', path: 'M 12 78 H 48 V 22 H 88 V 28 H 54 V 84 H 12 Z' }
+  };
+
+  const shapePathCache = {};
+  function shapeItem(item) {
+    const lib = window.REPLICA_SHAPES;
+    let shape = null, cat = null;
+    if (lib) {
+      for (const c of lib.categories) {
+        const s = c.shapes.find(s => s.id === item.shapeId || s.name === item.shapeName);
+        if (s) { shape = s; cat = c; break; }
+      }
+    }
+    if (!shape) {
+      const key = String(item.shapeName || '').toLowerCase();
+      shape = BUILTIN_SHAPES[key] || Object.values(BUILTIN_SHAPES).find(s => s.id === item.shapeId) || null;
+    }
+    if (!shape) return null;
+    const key = shape.id + '|' + (cat ? cat.id : '');
+    if (!shapePathCache[key]) {
+      const vb = (shape.viewBox || '0 0 100 100').split(/[\s,]+/).map(Number);
+      const vbw = vb[2] || 100, vbh = vb[3] || 100;
+      const scale = 100 / Math.max(vbw, vbh);
+      const m = new DOMMatrix()
+        .translateSelf((100 - vbw * scale) / 2, (100 - vbh * scale) / 2)
+        .scaleSelf(scale)
+        .translateSelf(-vb[0], -vb[1]);
+      shapePathCache[key] = { path: new Path2D(shape.path), matrix: m, scale };
+    }
+    return shapePathCache[key];
+  }
+
+  function drawShape(item) {
+    const info = shapeItem(item);
+    if (!info) return;
+    const col = item.color || '#5ac8f5';
+    const w = item.width != null ? item.width : (item.w || 120);
+    const h = item.height != null ? item.height : (item.h || 120);
+    ctx.save();
+    ctx.translate(item.x || 0, item.y || 0);
+    ctx.scale(w / 100, h / 100);
+    ctx.transform(info.matrix.a, info.matrix.b, info.matrix.c, info.matrix.d, info.matrix.e, info.matrix.f);
+    ctx.fillStyle = col;
+    ctx.globalAlpha = 0.22;
+    ctx.fill(info.path);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2 / Math.max(0.01, Math.min(w / 100, h / 100) * (info.scale || 1));
+    ctx.lineJoin = 'round';
+    ctx.stroke(info.path);
+    ctx.restore();
+  }
+
+  function drawSticky(item) {
+    const r = 4;
+    const x = item.x || 0, y = item.y || 0;
+    const w = item.width != null ? item.width : (item.w || 200);
+    const h = item.height != null ? item.height : (item.h || 190);
+    ctx.fillStyle = resolveStickyColor(item.color);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+    ctx.fill();
+    if (item.text) {
+      ctx.fillStyle = '#1f2937';
+      const font = '15px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
+      const lines = wrapText(item.text, w - 24, font);
+      ctx.font = font;
+      ctx.textBaseline = 'top';
+      const lh = 19;
+      const startY = y + 12;
+      for (let i = 0; i < lines.length; i++) {
+        const ly = startY + i * lh;
+        if (ly > y + h - 16) break;
+        ctx.fillText(lines[i], x + 12, ly);
+      }
+    }
+  }
+
+  function drawText(item) {
+    const x = item.x || 0, y = item.y || 0;
+    const w = item.width != null ? item.width : (item.w || 220);
+    const h = item.height != null ? item.height : (item.h || 60);
+    const font = (item.fontSize || 18) + 'px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
+    ctx.font = font;
+    ctx.textBaseline = 'top';
+    if (!item.text) {
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.strokeRect(x, y, w, h);
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText('Text', x + 6, y + 6);
+      ctx.restore();
+      return;
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    const lines = wrapText(item.text, w, font);
+    const lh = (item.fontSize || 18) * 1.3;
+    for (let i = 0; i < lines.length; i++) {
+      const ly = y + i * lh;
+      if (ly > y + h - lh / 2) break;
+      ctx.fillText(lines[i], x, ly);
+    }
+  }
+
+  const molImageCache = new Map();
+  function drawMolecule(item) {
+    const w = item.w != null ? item.w : (item.width || 160);
+    const h = item.h != null ? item.h : (item.height || 120);
+    if (!item.svg) return;
+    let img = molImageCache.get(item.svg);
+    if (!img) {
+      img = new Image();
+      img.onload = () => render();
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(item.svg);
+      molImageCache.set(item.svg, img);
+    }
+    if (img.complete && img.naturalWidth > 0) {
+      ctx.drawImage(img, item.x || 0, item.y || 0, w, h);
+    } else {
+      ctx.save();
+      ctx.fillStyle = 'rgba(26, 27, 31, 0.72)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(item.x || 0, item.y || 0, w, h, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawItem(item) {
+    const rot = (item.type !== 'stroke' && item.rotation) ? item.rotation : 0;
+    if (rot) {
+      const bb = itemBounds(item);
+      const cx = bb.x + bb.w / 2;
+      const cy = bb.y + bb.h / 2;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rot);
+      ctx.translate(-cx, -cy);
+    }
+    if (item.type === 'sticky') drawSticky(item);
+    else if (item.type === 'text') drawText(item);
+    else if (item.type === 'shape') drawShape(item);
+    else if (item.type === 'stroke') drawStroke(item);
+    else if (item.type === 'molecule') drawMolecule(item);
+    if (rot) ctx.restore();
+  }
+
+  function drawSelection(b, tf) {
+    if (!b || !Array.isArray(b.items) || state.selectedIds.size === 0) return;
+    const selItems = b.items.filter(i => state.selectedIds.has(i.id));
+    if (selItems.length === 0) return;
+
+    if (selItems.length === 1 && selItems[0].type !== 'stroke') {
+      const item = selItems[0];
+      const bb = itemBounds(item);
+      const rot = item.rotation || 0;
+      const c = tf.worldToPad(bb.x + bb.w / 2, bb.y + bb.h / 2);
+      const sw = bb.w * tf.scale;
+      const sh = bb.h * tf.scale;
+      const x0 = -sw / 2 - 3, y0 = -sh / 2 - 3;
+      const rw = sw + 6, rh = sh + 6;
+
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      if (rot) ctx.rotate(rot);
+
+      ctx.strokeStyle = '#5ac8f5';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x0, y0, rw, rh);
+
+      const rotY = -sh / 2 - 24;
+      ctx.beginPath();
+      ctx.moveTo(0, y0);
+      ctx.lineTo(0, rotY);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#5ac8f5';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, rotY, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      const handles = [
+        [x0, y0], [0, y0], [x0 + rw, y0],
+        [x0, 0],           [x0 + rw, 0],
+        [x0, y0 + rh], [0, y0 + rh], [x0 + rw, y0 + rh]
+      ];
+      for (const [hx, hy] of handles) {
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#5ac8f5';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      if (item.type === 'molecule' && item.smiles) {
+        const p = tf.worldToPad(bb.x, bb.y);
+        ctx.save();
+        ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+        const label = item.smiles;
+        const tw = ctx.measureText(label).width;
+        const pw = tw + 14;
+        const ph = 20;
+        const px = p.x;
+        const py = p.y + bb.h * tf.scale + 8;
+        ctx.fillStyle = 'rgba(28, 28, 30, 0.92)';
+        ctx.strokeStyle = 'rgba(90, 200, 245, 0.7)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(px, py, pw, ph, 999);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#e5e7eb';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, px + 7, py + ph / 2);
+        ctx.restore();
+      }
+      return;
+    }
+
+    for (const item of selItems) {
+      const bb = itemBounds(item);
+      const rot = (item.type !== 'stroke' && item.rotation) ? item.rotation : 0;
+      const c = tf.worldToPad(bb.x + bb.w / 2, bb.y + bb.h / 2);
+      const sw = bb.w * tf.scale;
+      const sh = bb.h * tf.scale;
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      if (rot) ctx.rotate(rot);
+      ctx.strokeStyle = '#5ac8f5';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-sw / 2 - 3, -sh / 2 - 3, sw + 6, sh + 6);
+      ctx.restore();
+    }
+  }
+
+  function unrotatePoint(wx, wy, cx, cy, rot) {
+    if (!rot) return { x: wx, y: wy };
+    const cos = Math.cos(-rot), sin = Math.sin(-rot);
+    const dx = wx - cx, dy = wy - cy;
+    return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos };
+  }
+
+  function hitTestHandle(wx, wy, tf) {
+    const b = currentBoard();
+    if (!b || !Array.isArray(b.items) || state.selectedIds.size !== 1) return null;
+    const selId = Array.from(state.selectedIds)[0];
+    const item = b.items.find(i => i.id === selId);
+    if (!item || item.type === 'stroke') return null;
+
+    const bb = itemBounds(item);
+    const cx = bb.x + bb.w / 2, cy = bb.y + bb.h / 2;
+    const rot = item.rotation || 0;
+    const pt = unrotatePoint(wx, wy, cx, cy, rot);
+    const tol = 14 / tf.scale;
+    const pad = 3 / tf.scale;
+
+    const rotY = bb.y - 24 / tf.scale;
+    if (Math.hypot(pt.x - cx, pt.y - rotY) <= tol) {
+      return { type: 'rotate', item, cx, cy };
+    }
+
+    const x0 = bb.x - pad, x1 = bb.x + bb.w + pad;
+    const y0 = bb.y - pad, y1 = bb.y + bb.h + pad;
+    const handles = [
+      ['nw', x0, y0], ['n', cx, y0], ['ne', x1, y0],
+      ['w', x0, cy],                 ['e', x1, cy],
+      ['sw', x0, y1], ['s', cx, y1], ['se', x1, y1]
+    ];
+    for (const [name, hx, hy] of handles) {
+      if (Math.hypot(pt.x - hx, pt.y - hy) <= tol) {
+        return { type: 'resize', handle: name, item };
+      }
+    }
+    return null;
+  }
+
+  function hitTest(wx, wy) {
+    const b = currentBoard();
+    if (!b || !Array.isArray(b.items)) return null;
+    for (let i = b.items.length - 1; i >= 0; i--) {
+      const it = b.items[i];
+      if (it.type === 'stroke') {
+        const tol = Math.max(6, (it.width || 4)) / 2 + 4;
+        for (const p of (it.points || [])) {
+          const dx = p.x - wx, dy = p.y - wy;
+          if (dx * dx + dy * dy <= tol * tol) return it;
+        }
+      } else {
+        const bb = itemBounds(it);
+        const rot = it.rotation || 0;
+        const pt = rot ? unrotatePoint(wx, wy, bb.x + bb.w / 2, bb.y + bb.h / 2, rot) : { x: wx, y: wy };
+        if (pt.x >= bb.x && pt.x <= bb.x + bb.w && pt.y >= bb.y && pt.y <= bb.y + bb.h) return it;
+      }
+    }
+    return null;
+  }
+
+  function deleteSelected() {
+    const b = currentBoard();
+    if (!b || !Array.isArray(b.items) || state.selectedIds.size === 0) return;
+    const remaining = b.items.filter(i => !state.selectedIds.has(i.id));
+    if (remaining.length === b.items.length) return;
+    pushUndoSnapshot();
+    b.items = remaining;
+    state.selectedIds.clear();
+    b.updatedAt = Date.now();
+    sendBoardUpdate(b);
+    render();
+  }
+
+  function rotateSelected(deltaRad) {
+    const b = currentBoard();
+    if (!b || !Array.isArray(b.items) || state.selectedIds.size === 0) return;
+    const targets = b.items.filter(i => state.selectedIds.has(i.id));
+    if (targets.length === 0) return;
+    pushUndoSnapshot();
+    const cos = Math.cos(deltaRad), sin = Math.sin(deltaRad);
+    for (const it of targets) {
+      if (it.type === 'stroke') {
+        const bb = itemBounds(it);
+        const cx = bb.x + bb.w / 2, cy = bb.y + bb.h / 2;
+        it.points = (it.points || []).map(p => {
+          const dx = p.x - cx, dy = p.y - cy;
+          return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos };
+        });
+      } else {
+        it.rotation = (it.rotation || 0) + deltaRad;
+      }
+    }
+    b.updatedAt = Date.now();
+    sendBoardUpdate(b);
+    render();
+  }
+
+  function duplicateSelected() {
+    const b = currentBoard();
+    if (!b || !Array.isArray(b.items) || state.selectedIds.size === 0) return;
+    const originals = b.items.filter(i => state.selectedIds.has(i.id));
+    if (originals.length === 0) return;
+    pushUndoSnapshot();
+    const newIds = [];
+    for (const orig of originals) {
+      const copy = JSON.parse(JSON.stringify(orig));
+      copy.id = uid();
+      if (copy.type === 'stroke') {
+        copy.points = (copy.points || []).map(p => ({ x: p.x + 20, y: p.y + 20 }));
+      } else {
+        copy.x = (copy.x || 0) + 20;
+        copy.y = (copy.y || 0) + 20;
+      }
+      b.items.push(copy);
+      newIds.push(copy.id);
+    }
+    state.selectedIds = new Set(newIds);
+    b.updatedAt = Date.now();
+    sendBoardUpdate(b);
+    render();
+  }
+
+  function updateActionBar(tf) {
+    const pal = $('stickyPalette');
+    const bar = $('itemActionBar');
+    if (!pal || !bar) return;
+    const b = currentBoard();
+    if (!b || !Array.isArray(b.items) || state.selectedIds.size === 0) {
+      pal.classList.add('hidden');
+      return;
+    }
+    const selItems = b.items.filter(i => state.selectedIds.has(i.id));
+    if (selItems.length === 0) {
+      pal.classList.add('hidden');
+      return;
+    }
+
+    const isSingleSticky = selItems.length === 1 && selItems[0].type === 'sticky';
+    const shapeItems = selItems.filter(i => i.type === 'shape');
+    const hasShapes = shapeItems.length > 0;
+    const rotatableItems = selItems.filter(i => i.type !== 'stroke');
+    const hasRotatable = rotatableItems.length > 0;
+
+    if (bar.childElementCount === 0) {
+      const swatchWrap = document.createElement('div');
+      swatchWrap.id = 'stickySwatches';
+      swatchWrap.style.display = 'flex';
+      swatchWrap.style.alignItems = 'center';
+      swatchWrap.style.gap = '6px';
+      for (const [name, hex] of STICKY_COLORS) {
+        const sw = document.createElement('button');
+        sw.type = 'button';
+        sw.className = 'sticky-swatch';
+        sw.style.background = hex;
+        sw.title = name;
+        sw.setAttribute('aria-label', name);
+        sw.addEventListener('click', () => {
+          const curBoard = currentBoard();
+          if (!curBoard || state.selectedIds.size !== 1) return;
+          const sid = Array.from(state.selectedIds)[0];
+          const curItem = (curBoard.items || []).find(i => i.id === sid);
+          if (!curItem || curItem.type !== 'sticky') return;
+          pushUndoSnapshot();
+          curItem.color = hex;
+          curBoard.updatedAt = Date.now();
+          sendBoardUpdate(curBoard);
+          render();
+        });
+        swatchWrap.appendChild(sw);
+      }
+      const sep = document.createElement('div');
+      sep.className = 'action-bar-sep';
+      swatchWrap.appendChild(sep);
+      bar.appendChild(swatchWrap);
+
+      const shapeWrap = document.createElement('div');
+      shapeWrap.id = 'shapeSwatches';
+      shapeWrap.className = 'shape-swatches-row';
+      for (const hex of SHAPE_SWATCHES) {
+        const sw = document.createElement('button');
+        sw.type = 'button';
+        sw.className = 'sticky-swatch shape-swatch';
+        sw.style.background = hex;
+        sw.dataset.color = hex;
+        sw.title = hex;
+        sw.setAttribute('aria-label', 'Shape color ' + hex);
+        sw.addEventListener('click', () => {
+          const curBoard = currentBoard();
+          if (!curBoard || state.selectedIds.size === 0) return;
+          const targets = (curBoard.items || []).filter(i => state.selectedIds.has(i.id) && i.type === 'shape');
+          if (targets.length === 0) return;
+          pushUndoSnapshot();
+          for (const it of targets) it.color = hex;
+          curBoard.updatedAt = Date.now();
+          sendBoardUpdate(curBoard);
+          render();
+        });
+        shapeWrap.appendChild(sw);
+      }
+      const shapePicker = document.createElement('input');
+      shapePicker.type = 'color';
+      shapePicker.id = 'shapeColorPicker';
+      shapePicker.className = 'shape-color-picker';
+      shapePicker.title = 'Custom shape color';
+      shapePicker.setAttribute('aria-label', 'Custom shape color');
+      let shapePickerSnapPushed = false;
+      shapePicker.addEventListener('focus', () => { shapePickerSnapPushed = false; });
+      shapePicker.addEventListener('input', (e) => {
+        const curBoard = currentBoard();
+        if (!curBoard || state.selectedIds.size === 0) return;
+        const targets = (curBoard.items || []).filter(i => state.selectedIds.has(i.id) && i.type === 'shape');
+        if (targets.length === 0) return;
+        if (!shapePickerSnapPushed) {
+          pushUndoSnapshot();
+          shapePickerSnapPushed = true;
+        }
+        const hex = e.target.value;
+        for (const it of targets) it.color = hex;
+        curBoard.updatedAt = Date.now();
+        sendBoardUpdate(curBoard);
+        render();
+      });
+      shapePicker.addEventListener('change', (e) => {
+        const curBoard = currentBoard();
+        if (!curBoard || state.selectedIds.size === 0) return;
+        const targets = (curBoard.items || []).filter(i => state.selectedIds.has(i.id) && i.type === 'shape');
+        if (targets.length === 0) return;
+        if (!shapePickerSnapPushed) {
+          pushUndoSnapshot();
+          shapePickerSnapPushed = true;
+        }
+        const hex = e.target.value;
+        for (const it of targets) it.color = hex;
+        shapePickerSnapPushed = false;
+        curBoard.updatedAt = Date.now();
+        sendBoardUpdate(curBoard);
+        render();
+      });
+      shapeWrap.appendChild(shapePicker);
+      const shapeSep = document.createElement('div');
+      shapeSep.className = 'action-bar-sep';
+      shapeWrap.appendChild(shapeSep);
+      bar.appendChild(shapeWrap);
+
+      const rotControl = document.createElement('div');
+      rotControl.id = 'actionRotControl';
+      rotControl.className = 'action-rot-control';
+
+      const rotSlider = document.createElement('input');
+      rotSlider.type = 'range';
+      rotSlider.id = 'actionRotSlider';
+      rotSlider.className = 'action-rot-slider';
+      rotSlider.min = '0';
+      rotSlider.max = '359';
+      rotSlider.step = '1';
+      rotSlider.title = 'Rotation angle (0°–359°)';
+      rotSlider.setAttribute('aria-label', 'Rotation angle slider');
+
+      const rotNum = document.createElement('input');
+      rotNum.type = 'number';
+      rotNum.id = 'actionRotInput';
+      rotNum.className = 'action-rot-input';
+      rotNum.min = '0';
+      rotNum.max = '359';
+      rotNum.step = '1';
+      rotNum.title = 'Rotation degrees (0°–359°)';
+      rotNum.setAttribute('aria-label', 'Rotation degrees');
+
+      const rotDegLabel = document.createElement('span');
+      rotDegLabel.className = 'action-rot-deg';
+      rotDegLabel.textContent = '°';
+
+      let rotSnapPushed = false;
+      function applyExactRotationDeg(rawDeg, finalize) {
+        let deg = Math.round(Number(rawDeg));
+        if (!Number.isFinite(deg)) return;
+        deg = ((deg % 360) + 360) % 360;
+        const curBoard = currentBoard();
+        if (!curBoard || state.selectedIds.size === 0) return;
+        const targets = (curBoard.items || []).filter(i => state.selectedIds.has(i.id) && i.type !== 'stroke');
+        if (targets.length === 0) return;
+        if (!rotSnapPushed) {
+          pushUndoSnapshot();
+          rotSnapPushed = true;
+        }
+        const rad = (deg * Math.PI) / 180;
+        for (const it of targets) it.rotation = rad;
+        if (finalize) rotSnapPushed = false;
+        curBoard.updatedAt = Date.now();
+        sendBoardUpdate(curBoard);
+        render();
+      }
+
+      rotSlider.addEventListener('pointerdown', () => { rotSnapPushed = false; });
+      rotSlider.addEventListener('input', (e) => applyExactRotationDeg(e.target.value, false));
+      rotSlider.addEventListener('change', (e) => applyExactRotationDeg(e.target.value, true));
+      rotNum.addEventListener('focus', () => { rotSnapPushed = false; });
+      rotNum.addEventListener('input', (e) => {
+        if (e.target.value === '') return;
+        applyExactRotationDeg(e.target.value, false);
+      });
+      rotNum.addEventListener('change', (e) => {
+        applyExactRotationDeg(e.target.value === '' ? 0 : e.target.value, true);
+      });
+
+      rotControl.appendChild(rotSlider);
+      rotControl.appendChild(rotNum);
+      rotControl.appendChild(rotDegLabel);
+      bar.appendChild(rotControl);
+
+      const rotBtn = document.createElement('button');
+      rotBtn.type = 'button';
+      rotBtn.className = 'action-bar-btn';
+      rotBtn.id = 'btnActionRotate';
+      rotBtn.title = 'Rotate +45°';
+      rotBtn.setAttribute('aria-label', 'Rotate +45°');
+      rotBtn.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg><span>+45°</span>';
+      rotBtn.addEventListener('click', () => rotateSelected(Math.PI / 4));
+      bar.appendChild(rotBtn);
+
+      const dupBtn = document.createElement('button');
+      dupBtn.type = 'button';
+      dupBtn.className = 'action-bar-btn';
+      dupBtn.id = 'btnActionDuplicate';
+      dupBtn.title = 'Duplicate';
+      dupBtn.setAttribute('aria-label', 'Duplicate');
+      dupBtn.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M3 10.5V3.5A1.5 1.5 0 0 1 4.5 2h7"/></svg><span>Duplicate</span>';
+      dupBtn.addEventListener('click', duplicateSelected);
+      bar.appendChild(dupBtn);
+
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'action-bar-btn danger';
+      del.id = 'btnActionDelete';
+      del.title = 'Delete';
+      del.setAttribute('aria-label', 'Delete');
+      del.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M5 4.5l.7 8.5h4.6l.7-8.5"/></svg>';
+      del.addEventListener('click', deleteSelected);
+      bar.appendChild(del);
+    }
+
+    const swatchWrap = $('stickySwatches');
+    if (swatchWrap) {
+      swatchWrap.style.display = isSingleSticky ? 'flex' : 'none';
+      if (isSingleSticky) {
+        const itemHex = resolveStickyColor(selItems[0].color);
+        const swatches = swatchWrap.querySelectorAll('.sticky-swatch');
+        swatches.forEach((sw, i) => {
+          if (i < STICKY_COLORS.length) sw.classList.toggle('selected', STICKY_COLORS[i][1] === itemHex);
+        });
+      }
+    }
+
+    const shapeWrap = $('shapeSwatches');
+    if (shapeWrap) {
+      shapeWrap.style.display = hasShapes ? 'flex' : 'none';
+      if (hasShapes) {
+        const firstCol = normalizeHex(shapeItems[0].color || '#5ac8f5').toLowerCase();
+        const allSame = shapeItems.every(it => normalizeHex(it.color || '#5ac8f5').toLowerCase() === firstCol);
+        const swatches = shapeWrap.querySelectorAll('.shape-swatch');
+        swatches.forEach((sw) => {
+          sw.classList.toggle('selected', allSame && sw.dataset.color.toLowerCase() === firstCol);
+        });
+        const picker = $('shapeColorPicker');
+        if (picker && document.activeElement !== picker) {
+          picker.value = firstCol;
+        }
+      }
+    }
+
+    const rotControl = $('actionRotControl');
+    if (rotControl) {
+      rotControl.style.display = hasRotatable ? 'flex' : 'none';
+      if (hasRotatable) {
+        const rot = rotatableItems[0].rotation || 0;
+        let deg = Math.round(((rot * 180 / Math.PI) % 360 + 360) % 360);
+        if (deg === 360) deg = 0;
+        const rotSlider = $('actionRotSlider');
+        const rotNum = $('actionRotInput');
+        if (rotSlider && document.activeElement !== rotSlider) rotSlider.value = String(deg);
+        if (rotNum && document.activeElement !== rotNum) rotNum.value = String(deg);
+      }
+    }
+
+    let minX = Infinity, minY = Infinity, maxX = -Infinity;
+    for (const it of selItems) {
+      const bb = itemBounds(it);
+      if (bb.x < minX) minX = bb.x;
+      if (bb.y < minY) minY = bb.y;
+      if (bb.x + bb.w > maxX) maxX = bb.x + bb.w;
+    }
+    const stage = $('stage');
+    const p = tf.worldToPad((minX + maxX) / 2, minY);
+    const offsetTop = (selItems.length === 1 && selItems[0].type !== 'stroke') ? 64 : 44;
+    pal.classList.remove('hidden');
+    const pw = pal.offsetWidth || 220;
+    const swStage = stage ? stage.clientWidth : window.innerWidth;
+    pal.style.left = clamp(p.x - pw / 2, 8, Math.max(8, swStage - pw - 8)) + 'px';
+    pal.style.top = Math.max(8, p.y - offsetTop) + 'px';
+  }
+
+  function drawStroke(st) {
+    const pts = st.points;
+    if (!pts || pts.length === 0) return;
+    ctx.save();
+    ctx.globalAlpha = st.opacity != null ? st.opacity : 1;
+    ctx.strokeStyle = st.color || '#5ac8f5';
+    ctx.fillStyle = st.color || '#5ac8f5';
+    ctx.lineWidth = st.width || 4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (pts.length === 1) {
+      ctx.beginPath();
+      ctx.arc(pts[0].x, pts[0].y, (st.width || 4) / 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pts[i].x + pts[i + 1].x) / 2;
+      const my = (pts[i].y + pts[i + 1].y) / 2;
+      ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+    }
+    const last = pts[pts.length - 1];
+    ctx.lineTo(last.x, last.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // ---------- Pointer Events (Stylus + Palm Rejection) ----------
+  function emitPadCursor(worldPt, drawing) {
+    const now = performance.now();
+    if (now - state.cursorTimer < 16 && drawing) return;
+    state.cursorTimer = now;
+    sendAwareness({
+      cursor: worldPt ? {
+        x: worldPt.x,
+        y: worldPt.y,
+        drawing: !!drawing,
+        tool: state.tool,
+        color: state.tool === 'highlighter' ? state.hlColor : state.color,
+      } : null,
+    });
+  }
+
+  let lastTapInfo = { time: 0, x: 0, y: 0, itemId: null };
+
+  function openItemEditor(hit) {
+    if (!hit) return;
+    if (hit.type === 'sticky' || hit.type === 'text') {
+      openTextEditModal(hit);
+    } else if (hit.type === 'molecule') {
+      openMolEditModal(hit);
+    }
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const tf = computePadTransform(rect.width, rect.height, state.macViewport);
+    const wpt = tf.padToWorld(px, py);
+
+    const isFinger = e.pointerType === 'touch';
+    if (isFinger && !state.fingerDraw) {
+      // Palm rejection: finger touches pan the Mac viewport instead of drawing
+      state.activePointer = {
+        id: e.pointerId,
+        mode: 'pan',
+        lastX: px,
+        lastY: py,
+        scale: tf.scale,
+      };
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    // Stylus / mouse (or finger when fingerDraw is enabled)
+    if (state.tool === 'select') {
+      const b = currentBoard();
+      const handleHit = hitTestHandle(wpt.x, wpt.y, tf);
+      if (handleHit) {
+        const snap = b ? JSON.stringify(b.items || []) : null;
+        if (handleHit.type === 'rotate') {
+          state.activePointer = {
+            id: e.pointerId,
+            mode: 'rotate',
+            item: handleHit.item,
+            cx: handleHit.cx,
+            cy: handleHit.cy,
+            snap,
+            moved: false,
+          };
+        } else {
+          const bb = itemBounds(handleHit.item);
+          state.activePointer = {
+            id: e.pointerId,
+            mode: 'resize',
+            item: handleHit.item,
+            handle: handleHit.handle,
+            origX: bb.x,
+            origY: bb.y,
+            origW: bb.w,
+            origH: bb.h,
+            rot: handleHit.item.rotation || 0,
+            startWpt: wpt,
+            snap,
+            moved: false,
+          };
+        }
+        canvas.setPointerCapture(e.pointerId);
+        emitPadCursor(wpt, true);
+        return;
+      }
+
+      const hit = hitTest(wpt.x, wpt.y);
+      if (hit) {
+        const now = performance.now();
+        const isDoubleTap =
+          lastTapInfo.itemId === hit.id &&
+          (now - lastTapInfo.time) < 380 &&
+          Math.hypot(px - lastTapInfo.x, py - lastTapInfo.y) < 20;
+        lastTapInfo = { time: now, x: px, y: py, itemId: hit.id };
+        if (isDoubleTap && (hit.type === 'sticky' || hit.type === 'text' || hit.type === 'molecule')) {
+          lastTapInfo.time = 0;
+          state.selectedIds = new Set([hit.id]);
+          render();
+          openItemEditor(hit);
+          return;
+        }
+        if (!state.selectedIds.has(hit.id)) {
+          state.selectedIds = new Set([hit.id]);
+        }
+        const snap = b ? JSON.stringify(b.items || []) : null;
+        state.activePointer = { id: e.pointerId, mode: 'move-selection', lastWorld: wpt, snap, moved: false };
+        canvas.setPointerCapture(e.pointerId);
+        emitPadCursor(wpt, true);
+        render();
+        return;
+      }
+
+      lastTapInfo = { time: 0, x: 0, y: 0, itemId: null };
+      if (state.selectedIds.size > 0) {
+        state.selectedIds.clear();
+        render();
+      }
+      return;
+    }
+
+    if (state.tool === 'eraser') {
+      const b = currentBoard();
+      const snap = b ? JSON.stringify(b.items || []) : null;
+      const erased = eraseAlong(wpt, wpt);
+      state.activePointer = { id: e.pointerId, mode: 'erase', lastWorld: wpt, snap, erased };
+      canvas.setPointerCapture(e.pointerId);
+      emitPadCursor(wpt, true);
+      if (erased) render();
+      return;
+    }
+
+    if (state.tool === 'lasso') {
+      const b = currentBoard();
+      if (b && state.selectedIds.size > 0 && Array.isArray(b.items)) {
+        const hitSelected = b.items.some(it => {
+          if (!state.selectedIds.has(it.id)) return false;
+          const bb = itemBounds(it);
+          return wpt.x >= bb.x && wpt.x <= bb.x + bb.w && wpt.y >= bb.y && wpt.y <= bb.y + bb.h;
+        });
+        if (hitSelected) {
+          const snap = JSON.stringify(b.items || []);
+          state.activePointer = { id: e.pointerId, mode: 'move-selection', lastWorld: wpt, snap, moved: false };
+          canvas.setPointerCapture(e.pointerId);
+          emitPadCursor(wpt, true);
+          return;
+        }
+      }
+      state.selectedIds.clear();
+      state.lassoPoints = [{ x: wpt.x, y: wpt.y }];
+      state.activePointer = { id: e.pointerId, mode: 'lasso' };
+      canvas.setPointerCapture(e.pointerId);
+      emitPadCursor(wpt, true);
+      render();
+      return;
+    }
+
+    const isHl = state.tool === 'highlighter';
+    state.liveStroke = {
+      id: uid(),
+      type: 'stroke',
+      points: [{ x: wpt.x, y: wpt.y }],
+      brush: 'basic',
+      width: isHl ? state.width * 3 : state.width,
+      color: isHl ? state.hlColor : state.color,
+      opacity: isHl ? 0.4 : 1,
+    };
+    state.activePointer = { id: e.pointerId, mode: 'draw' };
+    canvas.setPointerCapture(e.pointerId);
+    emitPadCursor(wpt, true);
+    render();
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const tf = computePadTransform(rect.width, rect.height, state.macViewport);
+    const wpt = tf.padToWorld(px, py);
+
+    if (!state.activePointer) {
+      if (e.pointerType !== 'touch' || state.fingerDraw) {
+        emitPadCursor(wpt, false);
+      }
+      return;
+    }
+    if (state.activePointer.id !== e.pointerId) return;
+
+    if (state.activePointer.mode === 'pan') {
+      const dxPad = px - state.activePointer.lastX;
+      const dyPad = py - state.activePointer.lastY;
+      state.activePointer.lastX = px;
+      state.activePointer.lastY = py;
+      const zoom = state.macViewport.zoom || 1;
+      const dxMac = (dxPad / tf.scale) * zoom;
+      const dyMac = (dyPad / tf.scale) * zoom;
+      state.macViewport.panX = (state.macViewport.panX || 0) + dxMac;
+      state.macViewport.panY = (state.macViewport.panY || 0) + dyMac;
+      sendAwareness({ viewportCmd: { dx: dxMac, dy: dyMac } });
+      render();
+      return;
+    }
+
+    if (state.activePointer.mode === 'draw' && state.liveStroke) {
+      const pts = state.liveStroke.points;
+      const last = pts[pts.length - 1];
+      if (Math.hypot(wpt.x - last.x, wpt.y - last.y) > 1.2) {
+        pts.push({ x: wpt.x, y: wpt.y });
+      }
+      emitPadCursor(wpt, true);
+      render();
+      return;
+    }
+
+    if (state.activePointer.mode === 'erase') {
+      if (eraseAlong(state.activePointer.lastWorld, wpt)) {
+        state.activePointer.erased = true;
+      }
+      state.activePointer.lastWorld = wpt;
+      emitPadCursor(wpt, true);
+      render();
+      return;
+    }
+
+    if (state.activePointer.mode === 'lasso' && state.lassoPoints) {
+      const pts = state.lassoPoints;
+      const last = pts[pts.length - 1];
+      if (Math.hypot(wpt.x - last.x, wpt.y - last.y) > 2) {
+        pts.push({ x: wpt.x, y: wpt.y });
+      }
+      emitPadCursor(wpt, true);
+      render();
+      return;
+    }
+
+    if (state.activePointer.mode === 'move-selection') {
+      const dx = wpt.x - state.activePointer.lastWorld.x;
+      const dy = wpt.y - state.activePointer.lastWorld.y;
+      if (dx !== 0 || dy !== 0) {
+        const b = currentBoard();
+        if (b && Array.isArray(b.items)) {
+          for (const it of b.items) {
+            if (state.selectedIds.has(it.id)) translateItem(it, dx, dy);
+          }
+          state.activePointer.moved = true;
+        }
+        state.activePointer.lastWorld = wpt;
+        emitPadCursor(wpt, true);
+        render();
+      }
+      return;
+    }
+
+    if (state.activePointer.mode === 'resize') {
+      const ap = state.activePointer;
+      const rawDx = wpt.x - ap.startWpt.x;
+      const rawDy = wpt.y - ap.startWpt.y;
+      const cos = Math.cos(-ap.rot), sin = Math.sin(-ap.rot);
+      const dlx = ap.rot ? (rawDx * cos - rawDy * sin) : rawDx;
+      const dly = ap.rot ? (rawDx * sin + rawDy * cos) : rawDy;
+
+      let nx = ap.origX, ny = ap.origY, nw = ap.origW, nh = ap.origH;
+      const h = ap.handle;
+      if (h.includes('e')) nw = Math.max(24, ap.origW + dlx);
+      if (h.includes('s')) nh = Math.max(24, ap.origH + dly);
+      if (h.includes('w')) {
+        nw = Math.max(24, ap.origW - dlx);
+        nx = ap.origX + (ap.origW - nw);
+      }
+      if (h.includes('n')) {
+        nh = Math.max(24, ap.origH - dly);
+        ny = ap.origY + (ap.origH - nh);
+      }
+      ap.item.x = nx;
+      ap.item.y = ny;
+      if (ap.item.w != null) ap.item.w = nw; else ap.item.width = nw;
+      if (ap.item.h != null) ap.item.h = nh; else ap.item.height = nh;
+      ap.moved = true;
+      emitPadCursor(wpt, true);
+      render();
+      return;
+    }
+
+    if (state.activePointer.mode === 'rotate') {
+      const ap = state.activePointer;
+      let angle = Math.atan2(wpt.y - ap.cy, wpt.x - ap.cx) + Math.PI / 2;
+      if (e.shiftKey) {
+        const step = Math.PI / 12;
+        angle = Math.round(angle / step) * step;
+      }
+      ap.item.rotation = angle;
+      ap.moved = true;
+      emitPadCursor(wpt, true);
+      render();
+    }
+  });
+
+  function finishPointer(e) {
+    if (!state.activePointer || state.activePointer.id !== e.pointerId) return;
+    const mode = state.activePointer.mode;
+    const b = currentBoard();
+
+    if (mode === 'draw' && state.liveStroke) {
+      const stroke = state.liveStroke;
+      state.liveStroke = null;
+      if (b) {
+        if (!Array.isArray(b.items)) b.items = [];
+        if (state.tool === 'pen') {
+          const res = detectScribbleErase(stroke.points, b.items, state.scribbleConfig);
+          if (res.isScribble) {
+            pushUndoSnapshot();
+            const hitSet = new Set(res.hitIds);
+            b.items = b.items.filter(it => !hitSet.has(it.id));
+            b.updatedAt = Date.now();
+            showToast(`Scribble erased ${res.hitIds.length} item(s)`);
+            sendBoardUpdate(b);
+            state.activePointer = null;
+            emitPadCursor(null, false);
+            render();
+            return;
+          }
+        }
+        pushUndoSnapshot();
+        b.items.push(stroke);
+        b.updatedAt = Date.now();
+        sendBoardUpdate(b);
+      }
+    } else if (mode === 'erase') {
+      if (b && state.activePointer.erased && state.activePointer.snap) {
+        state.undoStack.push(state.activePointer.snap);
+        if (state.undoStack.length > 50) state.undoStack.shift();
+        state.redoStack.length = 0;
+        updateHistoryButtons();
+        b.updatedAt = Date.now();
+        sendBoardUpdate(b);
+      }
+    } else if (mode === 'lasso') {
+      const poly = state.lassoPoints;
+      state.lassoPoints = null;
+      if (b && poly && poly.length >= 3) {
+        state.selectedIds = findLassoSelectedIds(poly, b.items);
+        if (state.selectedIds.size > 0) {
+          showToast(`Selected ${state.selectedIds.size} item(s)`);
+        }
+        sendAwareness({
+          lasso: {
+            points: poly,
+            selectedIds: Array.from(state.selectedIds),
+          },
+        });
+      }
+    } else if (mode === 'move-selection' || mode === 'resize' || mode === 'rotate') {
+      if (b && state.activePointer.moved && state.activePointer.snap) {
+        state.undoStack.push(state.activePointer.snap);
+        if (state.undoStack.length > 50) state.undoStack.shift();
+        state.redoStack.length = 0;
+        updateHistoryButtons();
+        b.updatedAt = Date.now();
+        sendBoardUpdate(b);
+      }
+    }
+
+    state.activePointer = null;
+    emitPadCursor(null, false);
+    render();
+  }
+
+  canvas.addEventListener('pointerup', finishPointer);
+  canvas.addEventListener('pointercancel', finishPointer);
+  canvas.addEventListener('pointerleave', () => {
+    if (!state.activePointer) emitPadCursor(null, false);
+  });
+  canvas.addEventListener('dblclick', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const tf = computePadTransform(rect.width, rect.height, state.macViewport);
+    const wpt = tf.padToWorld(e.clientX - rect.left, e.clientY - rect.top);
+    const hit = hitTest(wpt.x, wpt.y);
+    if (hit && (hit.type === 'sticky' || hit.type === 'text' || hit.type === 'molecule')) {
+      state.selectedIds = new Set([hit.id]);
+      render();
+      openItemEditor(hit);
+    }
+  });
+
+  // ---------- UI Controls & Device Pairing ----------
+  function saveAndConnectDevice() {
+    const rawHost = $('deviceHostInput').value;
+    const normalized = normalizeWsUrl(rawHost);
+    if (!normalized) {
+      showToast('Enter a Host or IP address');
+      return;
+    }
+    const rawName = $('deviceNameInput').value.trim();
+    const displayHost = normalized.replace(/^wss?:\/\//i, '').replace(/:\d+$/, '');
+    const name = rawName || displayHost || 'My Mac';
+
+    const devices = loadDevices();
+    const newDev = { id: uid(), name, host: normalized };
+    devices.push(newDev);
+    saveDevices(devices);
+    setActiveDeviceId(newDev.id);
+
+    $('deviceNameInput').value = '';
+    $('deviceHostInput').value = '';
+    $('devicesPopover').classList.add('hidden');
+    renderDevicesList();
+    updateDevicePill();
+    connectWs(normalized);
+  }
+
+  function closeAllPopovers() {
+    $('devicesPopover').classList.add('hidden');
+    $('insertDropdown').classList.add('hidden');
+    $('exportDropdown').classList.add('hidden');
+    $('shapePopover').classList.add('hidden');
+  }
+
+  $('devicePillBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const pop = $('devicesPopover');
+    const opening = pop.classList.contains('hidden');
+    closeAllPopovers();
+    if (opening) {
+      renderDevicesList();
+      pop.classList.remove('hidden');
+    }
+  });
+  $('devicesPopover').addEventListener('click', (e) => e.stopPropagation());
+  $('insertDropdown').addEventListener('click', (e) => e.stopPropagation());
+  $('exportDropdown').addEventListener('click', (e) => e.stopPropagation());
+  $('shapePopover').addEventListener('click', (e) => e.stopPropagation());
+  document.addEventListener('click', closeAllPopovers);
+  $('btnSaveDevice').addEventListener('click', saveAndConnectDevice);
+  $('deviceNameInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') saveAndConnectDevice();
+  });
+  $('deviceHostInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') saveAndConnectDevice();
+  });
+  $('boardSelect').addEventListener('change', (e) => {
+    state.activeBoardId = e.target.value;
+    state.undoStack.length = 0;
+    state.redoStack.length = 0;
+    updateHistoryButtons();
+    render();
+  });
+  $('fingerToggleBtn').addEventListener('click', () => {
+    state.fingerDraw = !state.fingerDraw;
+    const btn = $('fingerToggleBtn');
+    btn.classList.toggle('active', state.fingerDraw);
+    btn.textContent = state.fingerDraw ? 'Finger: Draw' : 'Finger: Pan';
+    showToast(state.fingerDraw ? 'Finger drawing enabled' : 'Palm rejection active (Finger pans)');
+  });
+  $('undoBtn').addEventListener('click', undo);
+  $('redoBtn').addEventListener('click', redo);
+
+  function setActiveTool(toolName) {
+    state.tool = toolName;
+    document.querySelectorAll('.tool-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.tool === toolName);
+    });
+    canvas.style.cursor = toolName === 'select' ? 'default' : 'crosshair';
+  }
+
+  document.querySelectorAll('.tool-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      setActiveTool(btn.dataset.tool);
+    });
+  });
+
+  document.querySelectorAll('.swatch').forEach(sw => {
+    sw.addEventListener('click', () => {
+      document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+      sw.classList.add('active');
+      if (state.tool === 'highlighter') state.hlColor = sw.dataset.color;
+      else state.color = sw.dataset.color;
+    });
+  });
+
+  document.querySelectorAll('.width-btn').forEach(wb => {
+    wb.addEventListener('click', () => {
+      document.querySelectorAll('.width-btn').forEach(b => b.classList.remove('active'));
+      wb.classList.add('active');
+      state.width = Number(wb.dataset.width) || 4;
+    });
+  });
+
+  // ---------- Insert & Export Features ----------
+  function macViewportCenter() {
+    const vp = state.macViewport || {};
+    const vw = Math.max(200, vp.width || 1200);
+    const vh = Math.max(150, vp.height || 800);
+    const zoom = Math.max(0.05, vp.zoom || 1);
+    const panX = vp.panX || 0;
+    const panY = vp.panY || 0;
+    return {
+      x: (vw / 2 - panX) / zoom,
+      y: (vh / 2 - panY) / zoom,
+    };
+  }
+
+  function insertBoardItem(item, toastLabel) {
+    const b = currentBoard();
+    if (!b) {
+      showToast('No active board synced');
+      return;
+    }
+    if (!Array.isArray(b.items)) b.items = [];
+    pushUndoSnapshot();
+    b.items.push(item);
+    b.updatedAt = Date.now();
+    state.selectedIds = new Set([item.id]);
+    setActiveTool('select');
+    sendBoardUpdate(b);
+    render();
+    showToast(toastLabel);
+  }
+
+  $('insertMenuBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const drop = $('insertDropdown');
+    const opening = drop.classList.contains('hidden');
+    closeAllPopovers();
+    if (opening) drop.classList.remove('hidden');
+  });
+
+  $('exportMenuBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const drop = $('exportDropdown');
+    const opening = drop.classList.contains('hidden');
+    closeAllPopovers();
+    if (opening) drop.classList.remove('hidden');
+  });
+
+  // 1. Sticky Note
+  $('btnInsertSticky').addEventListener('click', () => {
+    closeAllPopovers();
+    const c = macViewportCenter();
+    insertBoardItem({
+      id: uid(),
+      type: 'sticky',
+      x: c.x - 100,
+      y: c.y - 95,
+      width: 200,
+      height: 190,
+      color: '#fef08a',
+      text: '',
+    }, 'Sticky Note inserted');
+  });
+
+  // 2. Text Box (and double-tap Sticky / Text editing)
+  let editingTextItemId = null;
+  function openTextEditModal(item) {
+    closeAllPopovers();
+    editingTextItemId = item.id;
+    const modal = $('textModal');
+    const titleEl = modal.querySelector('h3');
+    const descEl = modal.querySelector('p');
+    if (titleEl) titleEl.textContent = item.type === 'sticky' ? 'Edit Sticky Note' : 'Edit Text Box';
+    if (descEl) descEl.textContent = 'Update text and sync live to your Mac board.';
+    $('textInsertBtn').textContent = 'Save';
+    $('textModalInput').value = item.text || '';
+    modal.classList.remove('hidden');
+    setTimeout(() => $('textModalInput').focus(), 20);
+  }
+
+  $('btnInsertText').addEventListener('click', () => {
+    closeAllPopovers();
+    editingTextItemId = null;
+    const modal = $('textModal');
+    const titleEl = modal.querySelector('h3');
+    const descEl = modal.querySelector('p');
+    if (titleEl) titleEl.textContent = 'Insert Text Box';
+    if (descEl) descEl.textContent = "Placed at the center of your Mac's current viewport.";
+    $('textInsertBtn').textContent = 'Insert';
+    $('textModalInput').value = '';
+    modal.classList.remove('hidden');
+    setTimeout(() => $('textModalInput').focus(), 20);
+  });
+  $('textCancelBtn').addEventListener('click', () => {
+    editingTextItemId = null;
+    $('textModal').classList.add('hidden');
+  });
+  $('textModal').addEventListener('pointerdown', (e) => {
+    if (e.target === $('textModal')) {
+      editingTextItemId = null;
+      $('textModal').classList.add('hidden');
+    }
+  });
+  $('textInsertBtn').addEventListener('click', () => {
+    const text = $('textModalInput').value;
+    $('textModal').classList.add('hidden');
+    if (editingTextItemId) {
+      const b = currentBoard();
+      const targetId = editingTextItemId;
+      editingTextItemId = null;
+      if (!b || !Array.isArray(b.items)) return;
+      const item = b.items.find(i => i.id === targetId);
+      if (!item) return;
+      pushUndoSnapshot();
+      item.text = text;
+      b.updatedAt = Date.now();
+      sendBoardUpdate(b);
+      render();
+      showToast(item.type === 'sticky' ? 'Sticky Note updated' : 'Text Box updated');
+      return;
+    }
+    const c = macViewportCenter();
+    insertBoardItem({
+      id: uid(),
+      type: 'text',
+      x: c.x - 110,
+      y: c.y - 30,
+      width: 220,
+      height: 60,
+      text,
+      fontSize: 18,
+    }, 'Text Box inserted');
+  });
+
+  // 3. Shapes (814-shape library)
+  const shapeState = { categoryId: null, search: '' };
+
+  function renderShapePicker() {
+    const lib = window.REPLICA_SHAPES;
+    const catsEl = $('shapeCats');
+    const gridEl = $('shapeGrid');
+    if (!lib || !Array.isArray(lib.categories)) {
+      catsEl.innerHTML = '';
+      gridEl.innerHTML = '<div class="device-empty">Shape library unavailable</div>';
+      return;
+    }
+    if (!shapeState.categoryId && lib.categories.length) {
+      shapeState.categoryId = lib.categories[0].id;
+    }
+    const q = shapeState.search.trim().toLowerCase();
+    let cats = lib.categories;
+    if (!q && shapeState.categoryId) {
+      cats = cats.filter(c => c.id === shapeState.categoryId);
+    } else if (q) {
+      cats = lib.categories
+        .map(c => ({ id: c.id, name: c.name, shapes: c.shapes.filter(s => s.name.toLowerCase().includes(q)) }))
+        .filter(c => c.shapes.length > 0);
+    }
+
+    catsEl.innerHTML = '';
+    for (const c of lib.categories) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'shape-cat-btn' + (c.id === shapeState.categoryId && !q ? ' active' : '');
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = c.name;
+      const countSpan = document.createElement('span');
+      countSpan.className = 'shape-cat-count';
+      countSpan.textContent = String(c.shapes.length);
+      btn.appendChild(nameSpan);
+      btn.appendChild(countSpan);
+      btn.addEventListener('click', () => {
+        shapeState.categoryId = c.id;
+        shapeState.search = '';
+        $('shapeSearchInput').value = '';
+        renderShapePicker();
+      });
+      catsEl.appendChild(btn);
+    }
+
+    gridEl.innerHTML = '';
+    let count = 0;
+    for (const c of cats) {
+      for (const s of c.shapes) {
+        count++;
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = 'shape-cell';
+        cell.title = s.name;
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', s.viewBox || '0 0 100 100');
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', s.path);
+        svg.appendChild(path);
+        const label = document.createElement('span');
+        label.className = 'shape-cell-name';
+        label.textContent = s.name;
+        cell.appendChild(svg);
+        cell.appendChild(label);
+        cell.addEventListener('click', () => {
+          const center = macViewportCenter();
+          insertBoardItem({
+            id: uid(),
+            type: 'shape',
+            x: center.x - 60,
+            y: center.y - 60,
+            width: 120,
+            height: 120,
+            shapeId: s.id,
+            shapeName: s.name,
+            category: c.name,
+            color: state.color,
+          }, `Inserted ${s.name}`);
+          $('shapePopover').classList.add('hidden');
+        });
+        gridEl.appendChild(cell);
+      }
+    }
+    if (count === 0) {
+      gridEl.innerHTML = '<div class="device-empty">No matching shapes</div>';
+    }
+  }
+
+  $('btnInsertShape').addEventListener('click', () => {
+    closeAllPopovers();
+    renderShapePicker();
+    $('shapePopover').classList.remove('hidden');
+    setTimeout(() => $('shapeSearchInput').focus(), 20);
+  });
+  $('shapeCloseBtn').addEventListener('click', () => $('shapePopover').classList.add('hidden'));
+  $('shapeSearchInput').addEventListener('input', (e) => {
+    shapeState.search = e.target.value || '';
+    renderShapePicker();
+  });
+
+  // 4. Molecule Builder
+  const MOL_BOND_LEN = 40;
+  const MOL_EL_COLORS = {
+    C: '#f5f5f7',
+    N: '#5ac8f5',
+    O: '#ff453a',
+    S: '#ffd60a',
+    Cl: '#32d74b',
+  };
+  const molState = {
+    atoms: [],
+    bonds: [],
+    el: 'C',
+    order: 1,
+    nextId: 1,
+    editingItemId: null,
+    dragStartAtomId: null,
+    dragPt: null,
+  };
+  const molNewId = () => 'a' + (molState.nextId++);
+
+  function ketToMol(ket) {
+    try {
+      const parsed = typeof ket === 'string' ? JSON.parse(ket) : ket;
+      const m = parsed && (parsed.mol0 || (parsed.root && parsed.root.nodes && parsed[parsed.root.nodes[0].$ref]));
+      if (!m || !Array.isArray(m.atoms)) return { atoms: [], bonds: [] };
+      const atoms = m.atoms.map((a, idx) => ({
+        id: 'a' + (idx + 1),
+        el: a.label || 'C',
+        x: a.location ? Number(a.location[0]) : 220,
+        y: a.location ? Number(a.location[1]) : 105,
+      }));
+      const bonds = (m.bonds || []).map(b => ({
+        a: atoms[b.atoms[0]] ? atoms[b.atoms[0]].id : null,
+        b: atoms[b.atoms[1]] ? atoms[b.atoms[1]].id : null,
+        order: b.type || 1,
+      })).filter(b => b.a && b.b);
+      molState.nextId = atoms.length + 1;
+      return { atoms, bonds };
+    } catch {
+      return { atoms: [], bonds: [] };
+    }
+  }
+
+  function molToKet(mol) {
+    const idxMap = new Map();
+    const atoms = mol.atoms.map((a, i) => {
+      idxMap.set(a.id, i);
+      return { label: a.el, location: [Math.round(a.x * 100) / 100, Math.round(a.y * 100) / 100, 0] };
+    });
+    const bonds = [];
+    for (const b of mol.bonds) {
+      const ia = idxMap.get(b.a);
+      const ib = idxMap.get(b.b);
+      if (ia != null && ib != null) bonds.push({ type: b.order || 1, atoms: [ia, ib] });
+    }
+    return { root: { nodes: [{ $ref: 'mol0' }] }, mol0: { type: 'molecule', atoms, bonds } };
+  }
+
+  function molToSmiles(mol) {
+    if (!mol.atoms.length) return '';
+    const atomMap = new Map(mol.atoms.map(a => [a.id, a]));
+    const adj = new Map(mol.atoms.map(a => [a.id, []]));
+    for (const b of mol.bonds) {
+      if (!atomMap.has(b.a) || !atomMap.has(b.b) || b.a === b.b) continue;
+      adj.get(b.a).push({ to: b.b, order: b.order || 1 });
+      adj.get(b.b).push({ to: b.a, order: b.order || 1 });
+    }
+    const ORGANIC = new Set(['B', 'C', 'N', 'O', 'P', 'S', 'F', 'Cl', 'Br', 'I']);
+    const bondSym = (o) => (o === 2 ? '=' : o === 3 ? '#' : '');
+    const atomSym = (el) => (ORGANIC.has(el) ? el : '[' + el + ']');
+    const visited = new Set(), dfsIndex = new Map(), parent = new Map(), treeChildren = new Map(), closures = new Map();
+    let tick = 0, ringNum = 1;
+    const addClosure = (id, tok) => {
+      if (!closures.has(id)) closures.set(id, []);
+      closures.get(id).push(tok);
+    };
+    function dfs(u) {
+      visited.add(u);
+      dfsIndex.set(u, tick++);
+      treeChildren.set(u, []);
+      for (const edge of adj.get(u)) {
+        const v = edge.to;
+        if (!visited.has(v)) {
+          parent.set(v, u);
+          treeChildren.get(u).push({ to: v, order: edge.order });
+          dfs(v);
+        } else if (parent.get(u) !== v && dfsIndex.get(u) > dfsIndex.get(v)) {
+          const r = ringNum++;
+          const rStr = r >= 10 ? '%' + r : String(r);
+          addClosure(v, rStr);
+          addClosure(u, bondSym(edge.order) + rStr);
+        }
+      }
+    }
+    function emit(u) {
+      const a = atomMap.get(u);
+      let out = atomSym(a.el);
+      const cls = closures.get(u);
+      if (cls && cls.length) out += cls.join('');
+      const children = treeChildren.get(u) || [];
+      for (let i = 0; i < children.length; i++) {
+        const ch = children[i];
+        const sub = bondSym(ch.order) + emit(ch.to);
+        out += (i < children.length - 1) ? '(' + sub + ')' : sub;
+      }
+      return out;
+    }
+    const parts = [];
+    for (const a of mol.atoms) {
+      if (!visited.has(a.id)) {
+        dfs(a.id);
+        parts.push(emit(a.id));
+      }
+    }
+    return parts.join('.');
+  }
+
+  function molToSvg(mol) {
+    if (!mol.atoms.length) {
+      return { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="140" height="100" viewBox="0 0 140 100"></svg>', w: 140, h: 100 };
+    }
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const a of mol.atoms) {
+      if (a.x < minX) minX = a.x;
+      if (a.y < minY) minY = a.y;
+      if (a.x > maxX) maxX = a.x;
+      if (a.y > maxY) maxY = a.y;
+    }
+    const pad = 28;
+    const w = Math.max(120, Math.round((maxX - minX) + pad * 2));
+    const h = Math.max(90, Math.round((maxY - minY) + pad * 2));
+    const ox = (w - (maxX - minX)) / 2 - minX;
+    const oy = (h - (maxY - minY)) / 2 - minY;
+    const atomMap = new Map(mol.atoms.map(a => [a.id, a]));
+    const deg = new Map(mol.atoms.map(a => [a.id, 0]));
+    for (const b of mol.bonds) {
+      if (deg.has(b.a)) deg.set(b.a, deg.get(b.a) + 1);
+      if (deg.has(b.b)) deg.set(b.b, deg.get(b.b) + 1);
+    }
+    const lines = [];
+    for (const b of mol.bonds) {
+      const a1 = atomMap.get(b.a), a2 = atomMap.get(b.b);
+      if (!a1 || !a2) continue;
+      const x1 = a1.x + ox, y1 = a1.y + oy, x2 = a2.x + ox, y2 = a2.y + oy;
+      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len, ny = dx / len;
+      if ((b.order || 1) === 2) {
+        const off = 2.6;
+        lines.push(`<line x1="${(x1 + nx * off).toFixed(1)}" y1="${(y1 + ny * off).toFixed(1)}" x2="${(x2 + nx * off).toFixed(1)}" y2="${(y2 + ny * off).toFixed(1)}" stroke="#e5e7eb" stroke-width="1.8" stroke-linecap="round"/>`);
+        lines.push(`<line x1="${(x1 - nx * off).toFixed(1)}" y1="${(y1 - ny * off).toFixed(1)}" x2="${(x2 - nx * off).toFixed(1)}" y2="${(y2 - ny * off).toFixed(1)}" stroke="#e5e7eb" stroke-width="1.8" stroke-linecap="round"/>`);
+      } else {
+        lines.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#e5e7eb" stroke-width="2" stroke-linecap="round"/>`);
+      }
+    }
+    const labels = [];
+    for (const a of mol.atoms) {
+      const showC = a.el === 'C' && (deg.get(a.id) || 0) === 0;
+      if (a.el === 'C' && !showC) continue;
+      const x = a.x + ox, y = a.y + oy;
+      const col = MOL_EL_COLORS[a.el] || '#f5f5f7';
+      labels.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="#1a1b1f"/>`);
+      labels.push(`<text x="${x.toFixed(1)}" y="${(y + 0.5).toFixed(1)}" fill="${col}" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="700" text-anchor="middle" dominant-baseline="central">${a.el}</text>`);
+    }
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
+      `<rect x="0.5" y="0.5" width="${w - 1}" height="${h - 1}" rx="12" fill="rgba(26,27,31,0.88)" stroke="rgba(255,255,255,0.14)"/>` +
+      lines.join('') + labels.join('') + `</svg>`;
+    return { svg, w, h };
+  }
+
+  function molLoadPreset(name) {
+    molState.nextId = 1;
+    const cx = 220, cy = 105, L = MOL_BOND_LEN;
+    if (name === 'ethanol') {
+      const a1 = { id: molNewId(), el: 'C', x: cx - L, y: cy + 10 };
+      const a2 = { id: molNewId(), el: 'C', x: cx, y: cy - 14 };
+      const a3 = { id: molNewId(), el: 'O', x: cx + L, y: cy + 10 };
+      molState.atoms = [a1, a2, a3];
+      molState.bonds = [{ a: a1.id, b: a2.id, order: 1 }, { a: a2.id, b: a3.id, order: 1 }];
+    } else if (name === 'benzene') {
+      const atoms = [], bonds = [];
+      for (let i = 0; i < 6; i++) {
+        const ang = -Math.PI / 2 + (i * Math.PI) / 3;
+        atoms.push({ id: molNewId(), el: 'C', x: cx + L * Math.cos(ang), y: cy + L * Math.sin(ang) });
+      }
+      for (let i = 0; i < 6; i++) {
+        bonds.push({ a: atoms[i].id, b: atoms[(i + 1) % 6].id, order: i % 2 === 0 ? 2 : 1 });
+      }
+      molState.atoms = atoms;
+      molState.bonds = bonds;
+    } else if (name === 'aspirin') {
+      const r = 34, bx = cx - 32, by = cy + 10;
+      const ring = [];
+      for (let i = 0; i < 6; i++) {
+        const ang = -Math.PI / 2 + (i * Math.PI) / 3;
+        ring.push({ id: molNewId(), el: 'C', x: bx + r * Math.cos(ang), y: by + r * Math.sin(ang) });
+      }
+      const cAcid = { id: molNewId(), el: 'C', x: ring[0].x, y: ring[0].y - r };
+      const oAcid1 = { id: molNewId(), el: 'O', x: cAcid.x - r * 0.86, y: cAcid.y - r * 0.5 };
+      const oAcid2 = { id: molNewId(), el: 'O', x: cAcid.x + r * 0.86, y: cAcid.y - r * 0.5 };
+      const oEst = { id: molNewId(), el: 'O', x: ring[1].x + r * 0.86, y: ring[1].y - r * 0.5 };
+      const cEst = { id: molNewId(), el: 'C', x: oEst.x + r * 0.86, y: oEst.y + r * 0.5 };
+      const oEstCarb = { id: molNewId(), el: 'O', x: cEst.x, y: cEst.y - r };
+      const cMe = { id: molNewId(), el: 'C', x: cEst.x + r * 0.86, y: cEst.y + r * 0.5 };
+      molState.atoms = [...ring, cAcid, oAcid1, oAcid2, oEst, cEst, oEstCarb, cMe];
+      molState.bonds = [
+        { a: ring[0].id, b: ring[1].id, order: 2 },
+        { a: ring[1].id, b: ring[2].id, order: 1 },
+        { a: ring[2].id, b: ring[3].id, order: 2 },
+        { a: ring[3].id, b: ring[4].id, order: 1 },
+        { a: ring[4].id, b: ring[5].id, order: 2 },
+        { a: ring[5].id, b: ring[0].id, order: 1 },
+        { a: ring[0].id, b: cAcid.id, order: 1 },
+        { a: cAcid.id, b: oAcid1.id, order: 2 },
+        { a: cAcid.id, b: oAcid2.id, order: 1 },
+        { a: ring[1].id, b: oEst.id, order: 1 },
+        { a: oEst.id, b: cEst.id, order: 1 },
+        { a: cEst.id, b: oEstCarb.id, order: 2 },
+        { a: cEst.id, b: cMe.id, order: 1 },
+      ];
+    } else if (name === 'caffeine') {
+      const r = 30, x0 = cx - 28, y0 = cy + 6;
+      const n1 = { id: molNewId(), el: 'N', x: x0 - r * 0.86, y: y0 - r * 0.5 };
+      const c2 = { id: molNewId(), el: 'C', x: x0 - r * 0.86, y: y0 + r * 0.5 };
+      const n3 = { id: molNewId(), el: 'N', x: x0, y: y0 + r };
+      const c4 = { id: molNewId(), el: 'C', x: x0 + r * 0.86, y: y0 + r * 0.5 };
+      const c5 = { id: molNewId(), el: 'C', x: x0 + r * 0.86, y: y0 - r * 0.5 };
+      const c6 = { id: molNewId(), el: 'C', x: x0, y: y0 - r };
+      const n7 = { id: molNewId(), el: 'N', x: c5.x + r * 0.95, y: c5.y - r * 0.3 };
+      const c8 = { id: molNewId(), el: 'C', x: c5.x + r * 1.54, y: y0 };
+      const n9 = { id: molNewId(), el: 'N', x: c4.x + r * 0.95, y: c4.y + r * 0.3 };
+      const me1 = { id: molNewId(), el: 'C', x: n1.x - r * 0.86, y: n1.y - r * 0.5 };
+      const o2 = { id: molNewId(), el: 'O', x: c2.x - r * 0.86, y: c2.y + r * 0.5 };
+      const me3 = { id: molNewId(), el: 'C', x: n3.x, y: n3.y + r };
+      const o6 = { id: molNewId(), el: 'O', x: c6.x, y: c6.y - r };
+      const me7 = { id: molNewId(), el: 'C', x: n7.x + r * 0.45, y: n7.y - r * 0.9 };
+      molState.atoms = [n1, c2, n3, c4, c5, c6, n7, c8, n9, me1, o2, me3, o6, me7];
+      molState.bonds = [
+        { a: n1.id, b: c2.id, order: 1 },
+        { a: c2.id, b: n3.id, order: 1 },
+        { a: n3.id, b: c4.id, order: 1 },
+        { a: c4.id, b: c5.id, order: 2 },
+        { a: c5.id, b: c6.id, order: 1 },
+        { a: c6.id, b: n1.id, order: 1 },
+        { a: c5.id, b: n7.id, order: 1 },
+        { a: n7.id, b: c8.id, order: 1 },
+        { a: c8.id, b: n9.id, order: 2 },
+        { a: n9.id, b: c4.id, order: 1 },
+        { a: n1.id, b: me1.id, order: 1 },
+        { a: c2.id, b: o2.id, order: 2 },
+        { a: n3.id, b: me3.id, order: 1 },
+        { a: c6.id, b: o6.id, order: 2 },
+        { a: n7.id, b: me7.id, order: 1 },
+      ];
+    }
+    renderMolPad();
+  }
+
+  const molCanvas = $('molPadCanvas');
+  const molCtx = molCanvas.getContext('2d');
+
+  function renderMolPad() {
+    molCtx.clearRect(0, 0, molCanvas.width, molCanvas.height);
+    const atomMap = new Map(molState.atoms.map(a => [a.id, a]));
+    const deg = new Map(molState.atoms.map(a => [a.id, 0]));
+    for (const b of molState.bonds) {
+      if (deg.has(b.a)) deg.set(b.a, deg.get(b.a) + 1);
+      if (deg.has(b.b)) deg.set(b.b, deg.get(b.b) + 1);
+    }
+    molCtx.strokeStyle = '#e5e7eb';
+    molCtx.lineCap = 'round';
+    for (const b of molState.bonds) {
+      const a1 = atomMap.get(b.a), a2 = atomMap.get(b.b);
+      if (!a1 || !a2) continue;
+      const dx = a2.x - a1.x, dy = a2.y - a1.y, len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len, ny = dx / len;
+      if (b.order === 2) {
+        const off = 2.6;
+        molCtx.lineWidth = 1.8;
+        molCtx.beginPath();
+        molCtx.moveTo(a1.x + nx * off, a1.y + ny * off);
+        molCtx.lineTo(a2.x + nx * off, a2.y + ny * off);
+        molCtx.moveTo(a1.x - nx * off, a1.y - ny * off);
+        molCtx.lineTo(a2.x - nx * off, a2.y - ny * off);
+        molCtx.stroke();
+      } else {
+        molCtx.lineWidth = 2;
+        molCtx.beginPath();
+        molCtx.moveTo(a1.x, a1.y);
+        molCtx.lineTo(a2.x, a2.y);
+        molCtx.stroke();
+      }
+    }
+    if (molState.dragStartAtomId && molState.dragPt) {
+      const a = atomMap.get(molState.dragStartAtomId);
+      if (a) {
+        molCtx.save();
+        molCtx.strokeStyle = '#5ac8f5';
+        molCtx.setLineDash([4, 3]);
+        molCtx.beginPath();
+        molCtx.moveTo(a.x, a.y);
+        molCtx.lineTo(molState.dragPt.x, molState.dragPt.y);
+        molCtx.stroke();
+        molCtx.restore();
+      }
+    }
+    molCtx.font = '700 13px -apple-system, BlinkMacSystemFont, sans-serif';
+    molCtx.textAlign = 'center';
+    molCtx.textBaseline = 'middle';
+    for (const a of molState.atoms) {
+      const showC = a.el === 'C' && (deg.get(a.id) || 0) === 0;
+      if (a.el === 'C' && !showC) continue;
+      molCtx.fillStyle = '#141416';
+      molCtx.beginPath();
+      molCtx.arc(a.x, a.y, 9, 0, Math.PI * 2);
+      molCtx.fill();
+      molCtx.fillStyle = MOL_EL_COLORS[a.el] || '#f5f5f7';
+      molCtx.fillText(a.el, a.x, a.y + 0.5);
+    }
+
+    const smiles = molToSmiles(molState);
+    $('molSmilesReadout').textContent = 'SMILES: ' + (smiles || '—');
+    $('molCountBadge').textContent = `${molState.atoms.length} atoms · ${molState.bonds.length} bonds`;
+    $('molInsertBtn').disabled = molState.atoms.length === 0;
+  }
+
+  function molHitAtom(x, y) {
+    return molState.atoms.find(a => Math.hypot(a.x - x, a.y - y) <= 15) || null;
+  }
+
+  molCanvas.addEventListener('pointerdown', (e) => {
+    const r = molCanvas.getBoundingClientRect();
+    const x = (e.clientX - r.left) * (molCanvas.width / r.width);
+    const y = (e.clientY - r.top) * (molCanvas.height / r.height);
+    let hit = molHitAtom(x, y);
+    if (!hit) {
+      hit = { id: molNewId(), el: molState.el, x, y };
+      molState.atoms.push(hit);
+    } else if (hit.el !== molState.el) {
+      hit.el = molState.el;
+    }
+    molState.dragStartAtomId = hit.id;
+    molState.dragPt = { x, y };
+    molCanvas.setPointerCapture(e.pointerId);
+    renderMolPad();
+  });
+  molCanvas.addEventListener('pointermove', (e) => {
+    if (!molState.dragStartAtomId) return;
+    const r = molCanvas.getBoundingClientRect();
+    molState.dragPt = {
+      x: (e.clientX - r.left) * (molCanvas.width / r.width),
+      y: (e.clientY - r.top) * (molCanvas.height / r.height),
+    };
+    renderMolPad();
+  });
+  function endMolDrag(e) {
+    if (!molState.dragStartAtomId) return;
+    const r = molCanvas.getBoundingClientRect();
+    const x = (e.clientX - r.left) * (molCanvas.width / r.width);
+    const y = (e.clientY - r.top) * (molCanvas.height / r.height);
+    const startId = molState.dragStartAtomId;
+    const startAtom = molState.atoms.find(a => a.id === startId);
+    if (startAtom && Math.hypot(x - startAtom.x, y - startAtom.y) >= 16) {
+      let target = molHitAtom(x, y);
+      if (!target) {
+        target = { id: molNewId(), el: molState.el, x, y };
+        molState.atoms.push(target);
+      }
+      if (target.id !== startId) {
+        const existing = molState.bonds.find(b => (b.a === startId && b.b === target.id) || (b.a === target.id && b.b === startId));
+        if (existing) existing.order = molState.order;
+        else molState.bonds.push({ a: startId, b: target.id, order: molState.order });
+      }
+    }
+    molState.dragStartAtomId = null;
+    molState.dragPt = null;
+    renderMolPad();
+  }
+  molCanvas.addEventListener('pointerup', endMolDrag);
+  molCanvas.addEventListener('pointercancel', endMolDrag);
+
+  $('molModal').querySelectorAll('[data-mol-preset]').forEach(btn => {
+    btn.addEventListener('click', () => molLoadPreset(btn.dataset.molPreset));
+  });
+  $('molModal').querySelectorAll('[data-mol-el]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      $('molModal').querySelectorAll('[data-mol-el]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      molState.el = btn.dataset.molEl;
+    });
+  });
+  $('molModal').querySelectorAll('[data-mol-order]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      $('molModal').querySelectorAll('[data-mol-order]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      molState.order = Number(btn.dataset.molOrder) || 1;
+    });
+  });
+  $('molClearBtn').addEventListener('click', () => {
+    molState.atoms = [];
+    molState.bonds = [];
+    molState.nextId = 1;
+    renderMolPad();
+  });
+  function openMolEditModal(item) {
+    closeAllPopovers();
+    if (item && item.ket) {
+      molState.editingItemId = item.id;
+      const loaded = ketToMol(item.ket);
+      molState.atoms = loaded.atoms;
+      molState.bonds = loaded.bonds;
+      $('molInsertBtn').textContent = 'Save Molecule';
+    } else {
+      molState.editingItemId = null;
+      molState.atoms = [];
+      molState.bonds = [];
+      molState.nextId = 1;
+      $('molInsertBtn').textContent = 'Insert Molecule';
+    }
+    $('molModal').classList.remove('hidden');
+    renderMolPad();
+  }
+
+  $('btnInsertMolecule').addEventListener('click', () => {
+    openMolEditModal(null);
+  });
+  $('molCancelBtn').addEventListener('click', () => {
+    molState.editingItemId = null;
+    $('molModal').classList.add('hidden');
+  });
+  $('molModal').addEventListener('pointerdown', (e) => {
+    if (e.target === $('molModal')) {
+      molState.editingItemId = null;
+      $('molModal').classList.add('hidden');
+    }
+  });
+  $('molInsertBtn').addEventListener('click', () => {
+    if (molState.atoms.length === 0) return;
+    const ket = molToKet(molState);
+    const smiles = molToSmiles(molState);
+    const { svg, w, h } = molToSvg(molState);
+    $('molModal').classList.add('hidden');
+    if (molState.editingItemId) {
+      const b = currentBoard();
+      const targetId = molState.editingItemId;
+      molState.editingItemId = null;
+      if (b && Array.isArray(b.items)) {
+        const item = b.items.find(i => i.id === targetId);
+        if (item) {
+          pushUndoSnapshot();
+          item.w = w;
+          item.h = h;
+          item.ket = ket;
+          item.smiles = smiles;
+          item.svg = svg;
+          b.updatedAt = Date.now();
+          sendBoardUpdate(b);
+          render();
+          showToast(`Updated molecule (${smiles || 'custom'})`);
+          return;
+        }
+      }
+    }
+    molState.editingItemId = null;
+    const c = macViewportCenter();
+    insertBoardItem({
+      id: uid(),
+      type: 'molecule',
+      x: c.x - w / 2,
+      y: c.y - h / 2,
+      w,
+      h,
+      ket,
+      smiles,
+      svg,
+    }, `Inserted molecule (${smiles || 'custom'})`);
+  });
+
+  // 5. Export JSON / Markdown (version: 1)
+  function buildStructuredExport(b) {
+    const items = [];
+    const molecules = [];
+    const unreadable = [];
+    const connections = Array.isArray(b.connections) ? JSON.parse(JSON.stringify(b.connections)) : [];
+    const groups = Array.isArray(b.groups) ? JSON.parse(JSON.stringify(b.groups)) : [];
+
+    for (const it of (b.items || [])) {
+      if (it.type === 'molecule') {
+        molecules.push({
+          id: it.id,
+          x: Math.round(it.x || 0),
+          y: Math.round(it.y || 0),
+          w: Math.round(it.w != null ? it.w : (it.width || 0)),
+          h: Math.round(it.h != null ? it.h : (it.height || 0)),
+          smiles: it.smiles || '',
+          ket: it.ket || null,
+        });
+      } else if (it.type === 'stroke') {
+        const bb = itemBounds(it);
+        unreadable.push({
+          id: it.id,
+          type: 'stroke',
+          reason: 'freehand-stroke',
+          brush: it.brush || 'basic',
+          color: it.color || '#5ac8f5',
+          pointCount: (it.points || []).length,
+          bounds: { x: Math.round(bb.x), y: Math.round(bb.y), w: Math.round(bb.w), h: Math.round(bb.h) },
+        });
+      } else {
+        const entry = {
+          id: it.id,
+          type: it.type,
+          x: Math.round(it.x || 0),
+          y: Math.round(it.y || 0),
+          width: Math.round(it.width != null ? it.width : (it.w || 0)),
+          height: Math.round(it.height != null ? it.height : (it.h || 0)),
+        };
+        if (it.text != null) entry.text = it.text;
+        if (it.color != null) entry.color = it.color;
+        if (it.shapeName != null) entry.shapeName = it.shapeName;
+        if (it.shapeId != null) entry.shapeId = it.shapeId;
+        items.push(entry);
+      }
+    }
+
+    return {
+      version: 1,
+      boardId: b.id,
+      title: b.title || 'Untitled Board',
+      exportedAt: new Date().toISOString(),
+      items,
+      connections,
+      groups,
+      molecules,
+      unreadable,
+    };
+  }
+
+  function renderExportMarkdown(data) {
+    const lines = [];
+    lines.push(`# ${data.title || 'Untitled Board'}`);
+    lines.push('');
+    lines.push(`- **Board ID:** \`${data.boardId}\``);
+    lines.push(`- **Exported At:** ${data.exportedAt}`);
+    lines.push('');
+
+    lines.push(`## Items (${data.items.length})`);
+    if (data.items.length === 0) {
+      lines.push('_No text, sticky, or shape items._');
+    } else {
+      for (const it of data.items) {
+        if (it.type === 'sticky') {
+          lines.push(`- **[Sticky]** (${it.x}, ${it.y}) — ${it.text ? it.text.replace(/\n/g, ' ') : '_empty_'}`);
+        } else if (it.type === 'text') {
+          lines.push(`- **[Text]** (${it.x}, ${it.y}) — ${it.text ? it.text.replace(/\n/g, ' ') : '_empty_'}`);
+        } else if (it.type === 'shape') {
+          lines.push(`- **[Shape: ${it.shapeName || it.shapeId || 'Shape'}]** (${it.x}, ${it.y}, ${it.width}x${it.height})`);
+        } else {
+          lines.push(`- **[${it.type}]** (${it.x}, ${it.y})`);
+        }
+      }
+    }
+    lines.push('');
+
+    lines.push(`## Molecules (${data.molecules.length})`);
+    if (data.molecules.length === 0) {
+      lines.push('_No molecules._');
+    } else {
+      for (const m of data.molecules) {
+        lines.push(`- \`${m.smiles || '—'}\` at (${m.x}, ${m.y}, ${m.w}x${m.h})`);
+      }
+    }
+    lines.push('');
+
+    if (data.connections.length > 0) {
+      lines.push(`## Connections (${data.connections.length})`);
+      for (const c of data.connections) lines.push(`- ${JSON.stringify(c)}`);
+      lines.push('');
+    }
+    if (data.groups.length > 0) {
+      lines.push(`## Groups (${data.groups.length})`);
+      for (const g of data.groups) lines.push(`- ${JSON.stringify(g)}`);
+      lines.push('');
+    }
+
+    lines.push(`## Unreadable / Freehand Strokes (${data.unreadable.length})`);
+    if (data.unreadable.length === 0) {
+      lines.push('_None._');
+    } else {
+      lines.push(`- ${data.unreadable.length} freehand stroke(s) not representable as structured text.`);
+    }
+    lines.push('');
+    return lines.join('\n');
+  }
+
+  function downloadExport(filename, content) {
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function sanitizeExportName(title) {
+    return String(title || 'Powerform Board').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-|-$/g, '') || 'Powerform-Board';
+  }
+
+  $('btnExportJson').addEventListener('click', () => {
+    closeAllPopovers();
+    const b = currentBoard();
+    if (!b) { showToast('No active board synced'); return; }
+    const data = buildStructuredExport(b);
+    downloadExport(sanitizeExportName(b.title) + '.json', JSON.stringify(data, null, 2));
+    showToast('Exported JSON');
+  });
+
+  $('btnExportMarkdown').addEventListener('click', () => {
+    closeAllPopovers();
+    const b = currentBoard();
+    if (!b) { showToast('No active board synced'); return; }
+    const md = renderExportMarkdown(buildStructuredExport(b));
+    downloadExport(sanitizeExportName(b.title) + '.md', md);
+    showToast('Exported Markdown');
+  });
+
+  // ---------- Calibration Modal ----------
+  const calib = { step: 1, normal: [], scribble: [], live: null };
+  const calibCanvas = $('calibPadCanvas');
+  const calibCtx = calibCanvas.getContext('2d');
+
+  function renderCalib() {
+    calibCtx.clearRect(0, 0, calibCanvas.width, calibCanvas.height);
+    const list = calib.step === 1 ? calib.normal : calib.scribble;
+    calibCtx.strokeStyle = '#5ac8f5';
+    calibCtx.lineWidth = 3;
+    calibCtx.lineCap = 'round';
+    calibCtx.lineJoin = 'round';
+    for (const pts of [...list, ...(calib.live ? [calib.live] : [])]) {
+      if (!pts || pts.length < 2) continue;
+      calibCtx.beginPath();
+      calibCtx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) calibCtx.lineTo(pts[i].x, pts[i].y);
+      calibCtx.stroke();
+    }
+  }
+
+  $('calibrateBtn').addEventListener('click', () => {
+    calib.step = 1;
+    calib.normal = [];
+    calib.scribble = [];
+    calib.live = null;
+    $('calibDesc').textContent = 'Step 1 of 2: Draw 2+ normal cursive strokes below.';
+    $('calibNextBtn').textContent = 'Next';
+    $('calibModal').classList.remove('hidden');
+    renderCalib();
+  });
+
+  $('calibCancelBtn').addEventListener('click', () => $('calibModal').classList.add('hidden'));
+  $('calibClearBtn').addEventListener('click', () => {
+    if (calib.step === 1) calib.normal = [];
+    else calib.scribble = [];
+    renderCalib();
+  });
+  $('calibResetBtn').addEventListener('click', () => {
+    state.scribbleConfig = Object.assign({}, SCRIBBLE_DEFAULTS);
+    try { localStorage.setItem(SCRIBBLE_CONFIG_KEY, JSON.stringify(state.scribbleConfig)); } catch {}
+    $('calibModal').classList.add('hidden');
+    showToast('Scribble thresholds reset');
+  });
+  $('calibNextBtn').addEventListener('click', () => {
+    if (calib.step === 1) {
+      calib.step = 2;
+      $('calibDesc').textContent = 'Step 2 of 2: Draw 2+ aggressive back-and-forth scribble gestures.';
+      $('calibNextBtn').textContent = 'Save';
+      renderCalib();
+      return;
+    }
+    const nM = calib.normal.map(p => computeStrokeMetrics(p));
+    const sM = calib.scribble.map(p => computeStrokeMetrics(p));
+    const pick = (k, fb, fl, isF) => {
+      const nMax = nM.length ? Math.max(...nM.map(m => m[k])) : 0;
+      const sMin = sM.length ? Math.min(...sM.map(m => m[k])) : fb;
+      const v = nM.length && sM.length ? nMax + 0.75 * (sMin - nMax) : (sM.length ? sMin : fb);
+      return Math.max(fl, isF ? Number(v.toFixed(2)) : Math.round(v));
+    };
+    state.scribbleConfig = Object.assign({}, SCRIBBLE_DEFAULTS, {
+      minReversals: pick('reversals', SCRIBBLE_DEFAULTS.minReversals, 5, false),
+      minDensity: pick('density', SCRIBBLE_DEFAULTS.minDensity, 3.0, true),
+      minSelfCrossings: pick('selfCrossings', SCRIBBLE_DEFAULTS.minSelfCrossings, 4, false),
+      minPathLength: pick('pathLength', SCRIBBLE_DEFAULTS.minPathLength, 40, false),
+    });
+    try { localStorage.setItem(SCRIBBLE_CONFIG_KEY, JSON.stringify(state.scribbleConfig)); } catch {}
+    $('calibModal').classList.add('hidden');
+    showToast('Scribble calibration saved');
+  });
+
+  calibCanvas.addEventListener('pointerdown', (e) => {
+    const r = calibCanvas.getBoundingClientRect();
+    calib.live = [{ x: (e.clientX - r.left) * (calibCanvas.width / r.width), y: (e.clientY - r.top) * (calibCanvas.height / r.height) }];
+    calibCanvas.setPointerCapture(e.pointerId);
+    renderCalib();
+  });
+  calibCanvas.addEventListener('pointermove', (e) => {
+    if (!calib.live) return;
+    const r = calibCanvas.getBoundingClientRect();
+    calib.live.push({ x: (e.clientX - r.left) * (calibCanvas.width / r.width), y: (e.clientY - r.top) * (calibCanvas.height / r.height) });
+    renderCalib();
+  });
+  const endCalib = () => {
+    if (!calib.live) return;
+    if (calib.live.length >= 2) {
+      if (calib.step === 1) calib.normal.push(calib.live);
+      else calib.scribble.push(calib.live);
+    }
+    calib.live = null;
+    renderCalib();
+  };
+  calibCanvas.addEventListener('pointerup', endCalib);
+  calibCanvas.addEventListener('pointercancel', endCalib);
+
+  window.addEventListener('resize', render);
+  render();
+
+  // Auto-connect on startup (browser LAN mode or saved active device; never auto-fill 127.0.0.1 on file://)
+  (function initConnection() {
+    const host = (typeof location !== 'undefined' && location.hostname) ? location.hostname : '';
+    const isBrowserLan = Boolean(host && host !== 'localhost' && host !== '127.0.0.1');
+    if (isBrowserLan) {
+      const proto = (typeof location !== 'undefined' && location.protocol === 'https:') ? 'wss' : 'ws';
+      const lanUrl = `${proto}://${host}:3456`;
+      const devices = loadDevices();
+      if (devices.length === 0) {
+        const autoDev = { id: uid(), name: `Mac (${host})`, host: lanUrl };
+        saveDevices([autoDev]);
+        setActiveDeviceId(autoDev.id);
+      }
+      renderDevicesList();
+      updateDevicePill();
+      const active = getActiveDevice();
+      connectWs(active ? active.host : lanUrl);
+      return;
+    }
+
+    renderDevicesList();
+    updateDevicePill();
+    const active = getActiveDevice();
+    if (active && active.host) {
+      connectWs(active.host);
+    }
+  })();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Powerform</title>
+<link rel="stylesheet" href="app.css">
+<script src="assets/shapes.js"></script>
+<script src="assets/brushes.js"></script>
+</head>
+<body class="dark-canvas">
+<div class="shell">
+
+<!-- ======================= SIDEBAR (always visible, like Freeform) ======================= -->
+<aside id="sidebar" class="sidebar">
+  <div class="sidebar-top">
+    <button id="btnCollapseSidebar" class="icon-btn" title="Hide Sidebar" aria-label="Hide Sidebar">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.5" y="2" width="13" height="12" rx="2"/><path d="M6 2v12"/></svg>
+    </button>
+    <button id="btnNewBoard" class="btn-primary btn-new-board" title="New Board">
+      <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
+      <span>New Board</span>
+    </button>
+  </div>
+  <nav class="sidebar-sections" id="sidebarSections">
+    <button class="section-row active" data-section="all">
+      <span class="section-icon"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1"/><rect x="9" y="9" width="5.5" height="5.5" rx="1"/></svg></span>
+      <span class="section-label">All Boards</span>
+      <span class="section-count" id="countAll">0</span>
+    </button>
+    <button class="section-row" data-section="recents">
+      <span class="section-icon"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.5V8l2.4 1.6"/></svg></span>
+      <span class="section-label">Recents</span>
+      <span class="section-count" id="countRecents">0</span>
+    </button>
+    <button class="section-row" data-section="shared">
+      <span class="section-icon"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="5.5" cy="5" r="2.2"/><circle cx="11" cy="11" r="2.2"/><path d="M7.4 6.3l1.8 3.2M7.6 9.4 5.9 7"/></svg></span>
+      <span class="section-label">Shared</span>
+      <span class="section-count" id="countShared">0</span>
+    </button>
+    <button class="section-row" data-section="favorites">
+      <span class="section-icon"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.5l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg></span>
+      <span class="section-label">Favorites</span>
+      <span class="section-count" id="countFavorites">0</span>
+    </button>
+  </nav>
+  <div class="sidebar-section-header"><span id="sidebarSectionTitle">All Boards</span></div>
+  <div class="board-list" id="boardList"></div>
+</aside>
+
+<div class="views">
+
+<!-- ======================= GALLERY (no board open) ======================= -->
+<div id="galleryView" class="gallery-view">
+  <header class="gallery-header">
+    <div class="gallery-heading">
+      <h1 id="galleryTitle">All Boards</h1>
+      <p id="gallerySubtitle">0 boards</p>
+    </div>
+    <div class="gallery-actions">
+      <a id="btnGalleryTrackpad" href="pad.html" class="sort-btn hidden" title="Switch to Mac Trackpad" style="text-decoration:none;display:inline-flex;align-items:center;">Trackpad</a>
+      <button id="btnNewBoardGallery" class="btn-primary" title="New Board">New Board</button>
+    </div>
+  </header>
+  <div class="gallery-toolbar">
+    <span class="gallery-toolbar-label">Sort By</span>
+    <button class="sort-btn" id="sortRecent" title="Sort By: Recent">Recent</button>
+    <button class="sort-btn" id="sortTitle" title="Sort By: Title">Title</button>
+    <span class="gallery-toolbar-spacer"></span>
+    <button class="view-toggle active" id="viewIcons" title="as Icons">
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1"/><rect x="9" y="9" width="5.5" height="5.5" rx="1"/></svg>
+      <span>as Icons</span>
+    </button>
+    <button class="view-toggle" id="viewList" title="as List">
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.5 3h13M1.5 8h13M1.5 13h13"/></svg>
+      <span>as List</span>
+    </button>
+  </div>
+  <div id="galleryGrid" class="gallery-grid"></div>
+  <div id="galleryEmpty" class="gallery-empty hidden">
+    <div class="gallery-empty-card"><div class="gallery-empty-dots"></div></div>
+    <p>No boards yet. Click <strong>New Board</strong> to get started.</p>
+  </div>
+</div>
+
+<!-- ======================= BOARD APP ======================= -->
+<div id="appView" class="app-view hidden">
+
+  <!-- Main column -->
+  <main class="main-col">
+    <!-- Top toolbar -->
+    <header id="topbar" class="topbar">
+      <button id="btnShowSidebar" class="icon-btn hidden" title="Show Sidebar" aria-label="Show Sidebar">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.5" y="2" width="13" height="12" rx="2"/><path d="M6 2v12"/></svg>
+      </button>
+      <button id="btnAllBoards" class="icon-btn" title="Back to All Boards" aria-label="Back to All Boards">
+        <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3.5 5 8l4.5 4.5"/></svg>
+      </button>
+      <h1 id="boardTitle" class="board-title" title="Click to rename board">Untitled Board</h1>
+      <a id="btnSwitchTrackpad" href="pad.html" class="sort-btn hidden" title="Switch to Mac Trackpad" style="text-decoration:none;margin-left:8px;">Trackpad</a>
+      <div class="topbar-spacer"></div>
+      <div class="tool-group" role="group" aria-label="Canvas Insert and Mode Tools">
+        <button class="tool-btn" id="toolSticky" title="Sticky Note" aria-label="Add Sticky Note">
+          <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M3.5 3.5h13v9l-4 4h-9z"/><path d="M12.5 16.5v-4h4"/></svg>
+          <span class="tool-btn-label">Sticky Note</span>
+        </button>
+        <button class="tool-btn" id="toolText" title="Text Box" aria-label="Add Text Box">
+          <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M4 4.5h12M10 4.5V16M7.5 16h5"/></svg>
+          <span class="tool-btn-label">Text Box</span>
+        </button>
+        <button class="tool-btn" id="toolShape" title="Shape" aria-label="Shapes" aria-expanded="false">
+          <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.2"/><rect x="8.8" y="8.8" width="7.7" height="7.7" rx="1"/></svg>
+          <span class="tool-btn-label">Shape</span>
+        </button>
+        <button class="tool-btn" id="toolMolecule" title="Molecule" aria-label="Insert Molecule">
+          <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><polygon points="10,3.2 15.5,6.4 15.5,12.8 10,16 4.5,12.8 4.5,6.4"/><circle cx="10" cy="9.6" r="2.6"/></svg>
+          <span class="tool-btn-label">Molecule</span>
+        </button>
+        <button class="tool-btn" id="toolDrawing" title="Drawing" aria-label="Drawing" aria-pressed="false">
+          <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l1-3.5L13.5 4a1.8 1.8 0 0 1 2.5 2.5L6.5 16z"/><path d="M12 5.5l2.5 2.5"/></svg>
+          <span class="tool-btn-label">Drawing</span>
+        </button>
+        <button class="tool-btn" id="toolLight" title="Show with Light Background" aria-label="Toggle Light or Dark Canvas">
+          <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="10" cy="10" r="4"/><circle cx="10" cy="10" r="7" stroke-dasharray="1 3.6" stroke-linecap="round"/></svg>
+          <span class="tool-btn-label">Light</span>
+        </button>
+        <div class="export-menu-wrap">
+          <button class="tool-btn" id="btnExportMenu" title="Export Board" aria-label="Export Board" aria-expanded="false">
+            <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v9.5M6.5 6.5 10 3l3.5 3.5"/><path d="M4 12.5v3a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5v-3"/></svg>
+            <span class="tool-btn-label">Export</span>
+          </button>
+          <div class="export-dropdown hidden" id="exportDropdown" role="menu">
+            <button class="export-item" id="btnExportJson" role="menuitem" type="button">Export JSON</button>
+            <button class="export-item" id="btnExportMarkdown" role="menuitem" type="button">Export Markdown</button>
+            <button class="export-item" id="btnExportPng" role="menuitem" type="button">Export PNG</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Canvas -->
+    <div id="canvasWrap" class="canvas-wrap">
+      <canvas id="boardCanvas"></canvas>
+
+      <!-- Zoom pill (bottom-left) -->
+      <div class="zoom-pill" id="zoomPill">
+        <button id="zoomOut" class="zoom-btn" title="Zoom Out" aria-label="Zoom Out">−</button>
+        <button id="zoomLabel" class="zoom-value" title="Actual Size">100%</button>
+        <button id="zoomIn" class="zoom-btn" title="Zoom In" aria-label="Zoom In">+</button>
+        <button id="zoomFit" class="zoom-fit" title="Fit">Fit</button>
+      </div>
+
+      <!-- Grid pill (bottom-right) -->
+      <div class="grid-pill" id="gridPill">
+        <button id="gridToggle" class="grid-btn active" title="Grid" aria-label="Grid" aria-pressed="true">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><circle cx="3" cy="3" r="1.1"/><circle cx="8" cy="3" r="1.1"/><circle cx="13" cy="3" r="1.1"/><circle cx="3" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="13" cy="8" r="1.1"/><circle cx="3" cy="13" r="1.1"/><circle cx="8" cy="13" r="1.1"/><circle cx="13" cy="13" r="1.1"/></svg>
+          <span>Grid</span>
+        </button>
+      </div>
+
+      <!-- Drawing ribbon (bottom-center, drawing mode only) -->
+      <div class="drawing-ribbon hidden" id="drawingRibbon">
+        <button class="ribbon-tool ribbon-instrument active" id="toolPen" title="Pen" aria-label="Pen">
+          <img src="assets/icons/pen.png" alt="Pen" class="ribbon-instrument-img">
+          <span class="tool-color-dot" id="penColorDot"></span>
+        </button>
+        <button class="ribbon-tool ribbon-instrument" id="toolHighlighter" title="Highlighter" aria-label="Highlighter">
+          <img src="assets/icons/highlighter.png" alt="Highlighter" class="ribbon-instrument-img">
+          <span class="tool-color-dot" id="hlColorDot"></span>
+        </button>
+        <button class="ribbon-tool ribbon-instrument" id="toolEraser" title="Eraser" aria-label="Eraser">
+          <img src="assets/icons/eraser.png" alt="Eraser" class="ribbon-instrument-img">
+        </button>
+        <button class="ribbon-tool" id="toolLasso" title="Lasso Select" aria-label="Lasso Select">
+          <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <ellipse cx="10" cy="8.5" rx="6.5" ry="4.5" stroke-dasharray="2.5 2.2"/>
+            <path d="M12.5 12.6c-.8 1.7-1.6 3.2-1 4.4"/>
+            <circle cx="11.5" cy="17" r="1.1" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
+        <div class="ribbon-sep" id="ribbonSepBrush"></div>
+        <div class="eraser-badge hidden" id="eraserBadge">
+          <span class="eraser-badge-dot"></span>
+          <span>Stroke eraser</span>
+        </div>
+        <button class="ribbon-tool ribbon-brush" id="brushButton" title="Brush" aria-label="Brush">
+          <canvas id="brushChip" width="52" height="26" aria-hidden="true"></canvas>
+          <svg class="ribbon-chevron" viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3"/></svg>
+        </button>
+        <div class="ribbon-group" id="widthGroup">
+          <button class="width-btn" data-width="2" title="Fine">
+            <svg viewBox="0 0 24 12" width="22" height="11" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M2 6c2.5-3 4.5 3 7 0s4.5 3 7 0 4.5 3 6 0"/></svg>
+          </button>
+          <button class="width-btn active" data-width="4" title="Medium">
+            <svg viewBox="0 0 24 12" width="22" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 6c2.5-3 4.5 3 7 0s4.5 3 7 0 4.5 3 6 0"/></svg>
+          </button>
+          <button class="width-btn" data-width="8" title="Bold">
+            <svg viewBox="0 0 24 12" width="22" height="11" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M2 6c2.5-3 4.5 3 7 0s4.5 3 7 0 4.5 3 6 0"/></svg>
+          </button>
+        </div>
+        <div class="ribbon-sep" id="ribbonSepColor"></div>
+        <div class="color-group" id="colorGroup">
+          <button class="color-swatch selected" data-color="#5ac8f5" style="background:#5ac8f5" title="#5ac8f5"></button>
+          <button class="color-swatch" data-color="#ff375f" style="background:#ff375f" title="#ff375f"></button>
+          <button class="color-swatch" data-color="#ff9f0a" style="background:#ff9f0a" title="#ff9f0a"></button>
+          <button class="color-swatch" data-color="#32d74b" style="background:#32d74b" title="#32d74b"></button>
+          <button class="color-swatch" data-color="#ffffff" style="background:#ffffff" title="#ffffff"></button>
+          <button class="color-swatch" data-color="#1c1c1e" style="background:#1c1c1e" title="#1c1c1e"></button>
+          <button class="color-wheel-btn" id="colorWheelBtn" title="Colour" aria-label="Colour" aria-expanded="false"></button>
+        </div>
+        <div class="ribbon-sep"></div>
+        <button class="ribbon-tool" id="ribbonUndo" title="Undo" aria-label="Undo">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h9a4 4 0 0 1 0 8H8"/><path d="M7.5 4.5 4 8l3.5 3.5"/></svg>
+        </button>
+        <button class="ribbon-tool" id="ribbonRedo" title="Redo" aria-label="Redo">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8H7a4 4 0 0 0 0 8h5"/><path d="M12.5 4.5 16 8l-3.5 3.5"/></svg>
+        </button>
+        <div class="ribbon-sep"></div>
+        <button class="ribbon-tool ribbon-calibrate" id="btnRibbonCalibrate" title="Calibrate Scribble-to-Erase" aria-label="Calibrate Scribble">
+          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 13.5c2-4 3.5 4 5.5 0s3.5 4 5.5 0 2 2 4 0"/><path d="M4.5 5.5h11"/></svg>
+          <span>Calibrate</span>
+        </button>
+      </div>
+
+      <!-- Brush popover -->
+      <div class="brush-popover hidden" id="brushPopover">
+        <div class="brush-popover-title">Brush</div>
+        <div class="brush-list" id="brushList"></div>
+      </div>
+
+      <!-- Pen / Highlighter settings popover -->
+      <div class="ribbon-popover pen-popover hidden" id="penPopover">
+        <div class="pen-preview-box">
+          <svg id="penPreviewSvg" viewBox="0 0 220 56" width="220" height="56" aria-hidden="true">
+            <path id="penPreviewPath" d="M 18 38 C 58 8, 92 48, 134 18 S 182 40, 204 20" fill="none" stroke="#5ac8f5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="popover-section">
+          <div class="popover-row-head">
+            <span>Width</span>
+            <span class="popover-row-val" id="penWidthVal">4 pt</span>
+          </div>
+          <div class="width-slider-wrap">
+            <div class="width-dots" id="penWidthDots" aria-hidden="true"></div>
+            <input type="range" class="popover-range width-range" id="penWidthRange" min="1" max="12" step="1" value="4" aria-label="Stroke width">
+          </div>
+        </div>
+        <div class="popover-section">
+          <div class="popover-row-head">
+            <span>Opacity</span>
+            <span class="popover-row-val" id="penOpacityVal">100%</span>
+          </div>
+          <div class="opacity-slider-wrap" id="penOpacityWrap">
+            <div class="opacity-track" id="penOpacityTrack"></div>
+            <input type="range" class="popover-range opacity-range" id="penOpacityRange" min="0.1" max="1" step="0.05" value="1" aria-label="Stroke opacity">
+          </div>
+        </div>
+        <div class="popover-swatches" id="penQuickSwatches"></div>
+        <button class="popover-action-btn" id="btnCalibrateScribble" type="button">Calibrate Scribble…</button>
+      </div>
+
+      <!-- Colour popover -->
+      <div class="ribbon-popover color-popover hidden" id="colorPopover">
+        <div class="color-popover-head">
+          <div class="segmented-ctrl" role="tablist" aria-label="Colour mode">
+            <button class="seg-btn active" id="colorModeGrid" role="tab" aria-selected="true">Grid</button>
+            <button class="seg-btn" id="colorModeRing" role="tab" aria-selected="false">Ring</button>
+          </div>
+          <div class="color-preview-wrap">
+            <div class="color-preview-tile"><span id="colorPreviewFill"></span></div>
+            <span class="color-preview-hex" id="colorPreviewHex">#5AC8F5</span>
+          </div>
+        </div>
+        <div class="color-grid-view" id="colorGridView">
+          <div class="color-matrix" id="colorMatrix"></div>
+        </div>
+        <div class="color-ring-view hidden" id="colorRingView">
+          <canvas id="colorRingCanvas" width="212" height="212"></canvas>
+        </div>
+        <div class="popover-section">
+          <div class="popover-row-head">
+            <span>Opacity</span>
+            <span class="popover-row-val" id="colorOpacityVal">100%</span>
+          </div>
+          <div class="opacity-slider-wrap" id="colorOpacityWrap">
+            <div class="opacity-track" id="colorOpacityTrack"></div>
+            <input type="range" class="popover-range opacity-range" id="colorOpacityRange" min="0.1" max="1" step="0.05" value="1" aria-label="Colour opacity">
+          </div>
+        </div>
+        <div class="popover-swatches" id="colorQuickSwatches"></div>
+      </div>
+
+      <!-- Shape library popover -->
+      <div class="shape-library hidden" id="shapeLibrary">
+        <div class="shape-library-search">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+          <input type="text" id="shapeSearch" placeholder="Search shapes" aria-label="Search shapes">
+        </div>
+        <div class="shape-library-body">
+          <div class="shape-categories" id="shapeCategories"></div>
+          <div class="shape-grid-wrap">
+            <div class="shape-grid" id="shapeGrid"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Floating selection action bar (positioned in JS) -->
+      <div class="sticky-palette hidden" id="stickyPalette">
+        <div class="item-action-bar" id="itemActionBar"></div>
+      </div>
+    </div>
+  </main>
+</div>
+</div>
+</div>
+
+<!-- Scribble Calibration Modal -->
+<div class="calib-modal-backdrop hidden" id="calibrationModal" role="dialog" aria-modal="true" aria-labelledby="calibTitle">
+  <div class="calib-modal">
+    <div class="calib-header">
+      <div>
+        <h2 id="calibTitle">Calibrate Scribble-to-Erase</h2>
+        <p class="calib-subtitle" id="calibStepLabel">Step 1 of 3 — Normal / Cursive Writing</p>
+      </div>
+      <button class="icon-btn calib-close-btn" id="calibCloseBtn" title="Close" aria-label="Close">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>
+      </button>
+    </div>
+    <p class="calib-desc" id="calibInstruction">Write a few normal words or cursive strokes below so the detector learns your handwriting.</p>
+    <div class="calib-canvas-wrap" id="calibCanvasWrap">
+      <canvas id="calibCanvas" width="480" height="240"></canvas>
+      <span class="calib-count-badge" id="calibCountBadge">0 strokes</span>
+    </div>
+    <div class="calib-summary hidden" id="calibSummary"></div>
+    <div class="calib-footer">
+      <button class="calib-btn calib-btn-ghost" id="calibResetBtn" type="button">Reset to Defaults</button>
+      <div class="calib-footer-right">
+        <button class="calib-btn calib-btn-secondary" id="calibClearBtn" type="button">Clear</button>
+        <button class="calib-btn calib-btn-primary" id="calibNextBtn" type="button" disabled>Next Step</button>
+        <button class="calib-btn calib-btn-primary hidden" id="calibSaveBtn" type="button">Save &amp; Apply</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Molecule Editor Modal -->
+<div class="calib-modal-backdrop hidden" id="moleculeModal" role="dialog" aria-modal="true" aria-labelledby="molModalTitle">
+  <div class="calib-modal mol-modal">
+    <div class="calib-header">
+      <div>
+        <h2 id="molModalTitle">Molecule Editor</h2>
+        <p class="calib-subtitle" id="molSmilesReadout">SMILES: —</p>
+      </div>
+      <button class="icon-btn calib-close-btn" id="molCloseBtn" title="Close" aria-label="Close">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>
+      </button>
+    </div>
+
+    <div class="mol-toolbar">
+      <div class="mol-tool-group" aria-label="Atoms">
+        <span class="mol-group-label">Atom</span>
+        <button class="mol-btn active" data-mol-tool="atom" data-mol-val="C" type="button">C</button>
+        <button class="mol-btn" data-mol-tool="atom" data-mol-val="N" type="button">N</button>
+        <button class="mol-btn" data-mol-tool="atom" data-mol-val="O" type="button">O</button>
+        <button class="mol-btn" data-mol-tool="atom" data-mol-val="S" type="button">S</button>
+        <button class="mol-btn" data-mol-tool="atom" data-mol-val="P" type="button">P</button>
+        <button class="mol-btn" data-mol-tool="atom" data-mol-val="F" type="button">F</button>
+        <button class="mol-btn" data-mol-tool="atom" data-mol-val="Cl" type="button">Cl</button>
+        <button class="mol-btn" data-mol-tool="atom" data-mol-val="Br" type="button">Br</button>
+      </div>
+      <div class="mol-tool-group" aria-label="Bonds">
+        <span class="mol-group-label">Bond</span>
+        <button class="mol-btn" data-mol-tool="bond" data-mol-val="1" type="button" title="Single Bond">Single</button>
+        <button class="mol-btn" data-mol-tool="bond" data-mol-val="2" type="button" title="Double Bond">Double</button>
+        <button class="mol-btn" data-mol-tool="bond" data-mol-val="3" type="button" title="Triple Bond">Triple</button>
+      </div>
+      <div class="mol-tool-group" aria-label="Rings">
+        <span class="mol-group-label">Ring</span>
+        <button class="mol-btn" data-mol-tool="ring" data-mol-val="benzene" type="button">Benzene</button>
+        <button class="mol-btn" data-mol-tool="ring" data-mol-val="cyclohexane" type="button">Cyclohexane</button>
+        <button class="mol-btn" data-mol-tool="ring" data-mol-val="cyclopentane" type="button">Cyclopentane</button>
+      </div>
+      <div class="mol-tool-group" aria-label="Edit">
+        <button class="mol-btn" data-mol-tool="eraser" type="button">Eraser</button>
+        <button class="mol-btn mol-btn-danger" id="molClearBtn" type="button">Clear</button>
+      </div>
+    </div>
+
+    <div class="mol-presets-bar">
+      <span class="mol-group-label">Presets</span>
+      <button class="mol-preset-btn" data-mol-preset="ethanol" type="button">Ethanol</button>
+      <button class="mol-preset-btn" data-mol-preset="benzene" type="button">Benzene</button>
+      <button class="mol-preset-btn" data-mol-preset="aspirin" type="button">Aspirin</button>
+      <button class="mol-preset-btn" data-mol-preset="caffeine" type="button">Caffeine</button>
+    </div>
+
+    <div class="calib-canvas-wrap mol-canvas-wrap">
+      <canvas id="molCanvas" width="600" height="300"></canvas>
+      <span class="calib-count-badge" id="molCountBadge">0 atoms · 0 bonds</span>
+    </div>
+
+    <div class="calib-footer">
+      <span class="mol-hint">Click to place · Drag between atoms to bond · Click bond to change order</span>
+      <div class="calib-footer-right">
+        <button class="calib-btn calib-btn-secondary" id="molCancelBtn" type="button">Cancel</button>
+        <button class="calib-btn calib-btn-primary" id="molSaveBtn" type="button">Save Molecule</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script src="sync.js"></script>
+</body>
+</html>
