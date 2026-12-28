@@ -4,9 +4,9 @@ An infinite whiteboard & cross-device pen-pad studio for **macOS** (`Powerform.a
 
 ## Screenshots
 
-| All Boards Gallery | Infinite Canvas & 3D Drawing Ribbon | 814-Shape Library |
-|---|---|---|
-| ![All Boards Gallery](docs/screenshots/01-gallery.png) | ![Board & Drawing Ribbon](docs/screenshots/02-board-drawing.png) | ![Shape Library](docs/screenshots/03-shapes-library.png) |
+| All Boards Gallery | Infinite Canvas & 3D Drawing Ribbon | 814-Shape Library | iPhone Trackpad Mode |
+|---|---|---|---|
+| ![All Boards Gallery](docs/screenshots/01-gallery.png) | ![Board & Drawing Ribbon](docs/screenshots/02-board-drawing.png) | ![Shape Library](docs/screenshots/03-shapes-library.png) | ![iPhone Trackpad Mode](docs/screenshots/04-ios-iphone-pad.png) |
 
 ## Features
 
