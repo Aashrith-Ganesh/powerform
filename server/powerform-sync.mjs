@@ -306,6 +306,11 @@ function handleWsMessage(client, rawText) {
       break;
     }
 
+    case 'stroke-preview': {
+      broadcast(msg, client);
+      break;
+    }
+
     default:
       break;
   }
@@ -361,6 +366,19 @@ const server = http.createServer((req, res) => {
 
   if (req.method === 'GET' && (urlPath === '/app.css' || urlPath === '/app.js' || urlPath === '/sync.js')) {
     sendFile(res, path.join(WEB_DIR, urlPath.slice(1)));
+    return;
+  }
+
+  if (req.method === 'GET' && urlPath.startsWith('/js/')) {
+    const jsDir = path.join(WEB_DIR, 'js');
+    const rel = decodeURIComponent(urlPath.slice('/js/'.length));
+    const resolved = path.resolve(jsDir, rel);
+    if (!resolved.startsWith(jsDir + path.sep) && resolved !== jsDir) {
+      res.writeHead(403, { 'Content-Type': 'text/plain' });
+      res.end('Forbidden');
+      return;
+    }
+    sendFile(res, resolved);
     return;
   }
 

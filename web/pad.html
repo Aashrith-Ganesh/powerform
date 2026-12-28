@@ -808,6 +808,7 @@
       <div id="exportDropdown" class="dropdown-menu hidden" role="menu">
         <button id="btnExportJson" class="dropdown-item" type="button" role="menuitem"><span>Export JSON</span><span class="dropdown-sub">v1</span></button>
         <button id="btnExportMarkdown" class="dropdown-item" type="button" role="menuitem"><span>Export Markdown</span><span class="dropdown-sub">.md</span></button>
+        <button id="btnExportSvg" class="dropdown-item" type="button" role="menuitem"><span>Export SVG</span><span class="dropdown-sub">.svg</span></button>
       </div>
     </div>
   </header>
@@ -962,6 +963,7 @@
 </div>
 
 <script src="assets/shapes.js"></script>
+<script src="js/studio-features.js"></script>
 <script>
 'use strict';
 (function () {
@@ -1600,6 +1602,30 @@
     ctx.clearRect(0, 0, w, h);
 
     const tf = computePadTransform(w, h, state.macViewport);
+    const b = currentBoard();
+
+    // Xournal++ paper style in Mac viewport
+    if (b && window.PowerformStudio) {
+      const pStyle = b.paperStyle || (b.showGrid === false ? 'none' : 'dots');
+      if (pStyle !== 'none') {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(tf.frameX, tf.frameY, tf.frameW, tf.frameH);
+        ctx.clip();
+        window.PowerformStudio.drawPaperBackground(
+          ctx,
+          pStyle,
+          w,
+          h,
+          tf.frameX - tf.worldX * tf.scale,
+          tf.frameY - tf.worldY * tf.scale,
+          tf.scale,
+          !!b.lightBackground,
+          24
+        );
+        ctx.restore();
+      }
+    }
 
     // Crisp dashed Mac viewport frame
     ctx.save();
@@ -1617,7 +1643,6 @@
     ctx.restore();
 
     // Board items preview + live stroke
-    const b = currentBoard();
     ctx.save();
     ctx.translate(tf.frameX - tf.worldX * tf.scale, tf.frameY - tf.worldY * tf.scale);
     ctx.scale(tf.scale, tf.scale);
@@ -2606,8 +2631,16 @@
     if (state.activePointer.mode === 'draw' && state.liveStroke) {
       const pts = state.liveStroke.points;
       const last = pts[pts.length - 1];
-      if (Math.hypot(wpt.x - last.x, wpt.y - last.y) > 1.2) {
-        pts.push({ x: wpt.x, y: wpt.y });
+      const nextPt = (state.tool === 'pen' && window.PowerformStudio)
+        ? window.PowerformStudio.stabilizePoint(last, wpt, 3)
+        : wpt;
+      if (Math.hypot(nextPt.x - last.x, nextPt.y - last.y) > 1.2) {
+        pts.push({ x: nextPt.x, y: nextPt.y });
+        const now = Date.now();
+        if (!state._lastPreviewTs || now - state._lastPreviewTs > 36) {
+          state._lastPreviewTs = now;
+          sendWs({ type: 'stroke-preview', boardId: state.activeBoardId, stroke: state.liveStroke });
+        }
       }
       emitPadCursor(wpt, true);
       render();
@@ -2705,6 +2738,7 @@
     if (mode === 'draw' && state.liveStroke) {
       const stroke = state.liveStroke;
       state.liveStroke = null;
+      sendWs({ type: 'stroke-preview', boardId: state.activeBoardId, stroke: null });
       if (b) {
         if (!Array.isArray(b.items)) b.items = [];
         if (state.tool === 'pen') {
@@ -2720,6 +2754,9 @@
             emitPadCursor(null, false);
             render();
             return;
+          }
+          if (window.PowerformStudio) {
+            stroke.points = window.PowerformStudio.smoothStrokePoints(stroke.points, 3);
           }
         }
         pushUndoSnapshot();
@@ -3749,6 +3786,35 @@
     downloadExport(sanitizeExportName(b.title) + '.md', md);
     showToast('Exported Markdown');
   });
+
+  if ($('btnExportSvg')) {
+    $('btnExportSvg').addEventListener('click', () => {
+      closeAllPopovers();
+      const b = currentBoard();
+      if (!b || !window.PowerformStudio) { showToast('No active board synced'); return; }
+      const svg = window.PowerformStudio.exportBoardToSvg(b, !!b.lightBackground, null);
+      downloadExport(sanitizeExportName(b.title) + '.svg', svg);
+      showToast('Exported SVG');
+    });
+  }
+
+  // Saber multi-touch 2-finger tap Undo / 3-finger tap Redo on Trackpad
+  let padTouchTap = null;
+  canvas.addEventListener('touchstart', (e) => {
+    if (e.touches.length >= 2 && e.touches.length <= 3) {
+      padTouchTap = { count: e.touches.length, t: Date.now() };
+    } else if (e.touches.length > 3) {
+      padTouchTap = null;
+    }
+  }, { passive: true });
+  canvas.addEventListener('touchend', (e) => {
+    if (!padTouchTap || e.touches.length !== 0) return;
+    if (Date.now() - padTouchTap.t < 280) {
+      if (padTouchTap.count === 2) undo();
+      else if (padTouchTap.count === 3) redo();
+    }
+    padTouchTap = null;
+  }, { passive: true });
 
   // ---------- Calibration Modal ----------
   const calib = { step: 1, normal: [], scribble: [], live: null };

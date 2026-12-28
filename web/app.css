@@ -947,3 +947,89 @@ body.light-canvas .icon-btn, body.light-canvas .section-row { color: var(--text-
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+
+/* ============ Studio Features (Zen Focus, Frames, Stabilizer, Eyedropper) ============ */
+.frames-pill {
+  position: absolute;
+  left: 178px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: rgba(44, 44, 46, 0.92);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  z-index: 20;
+}
+.frames-label {
+  min-width: 58px;
+  padding: 3px 8px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.frames-label:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.zen-exit-pill {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  z-index: 40;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(28, 28, 30, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  opacity: 0.45;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+.zen-exit-pill:hover {
+  opacity: 1;
+  background: rgba(44, 44, 46, 0.94);
+}
+
+body.zen-focus .sidebar,
+body.zen-focus #topbar,
+body.zen-focus #zoomPill,
+body.zen-focus #framesPill,
+body.zen-focus #gridPill {
+  display: none !important;
+}
+
+.popover-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 2px 2px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.86);
+  cursor: pointer;
+}
+.popover-toggle-row input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+#btnEyedropper.active {
+  background: var(--accent);
+  color: #1c1c1e;
+}

@@ -73,6 +73,13 @@ const S = {
   libraryCategory: null,
   librarySearch: '',
   scribbleConfig: Object.assign({}, SCRIBBLE_DEFAULTS),
+  stabilizer: 3,
+  autoShape: true,
+  eyedropper: false,
+  zenFocus: false,
+  frameIndex: -1,
+  snapGuides: [],
+  remoteLiveStroke: null,
 };
 
 // ---------- Helpers ----------
@@ -248,17 +255,29 @@ function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
-  // Dot grid
+  // Paper background (Xournal++ styles: dots, grid, ruled, isometric, none)
   const b = board();
-  if (b && b.showGrid !== false) drawGrid(w, h);
+  const paperStyle = b ? (b.paperStyle || (b.showGrid === false ? 'none' : 'dots')) : 'dots';
+  if (b && paperStyle !== 'none') {
+    if (window.PowerformStudio) {
+      window.PowerformStudio.drawPaperBackground(ctx, paperStyle, w, h, S.panX, S.panY, S.zoom, isLight(), GRID);
+    } else {
+      drawGrid(w, h);
+    }
+  }
 
-  // Items
+  // Items (Lorien viewport culling)
   ctx.save();
   ctx.translate(S.panX, S.panY);
   ctx.scale(S.zoom, S.zoom);
   if (b) {
-    for (const item of b.items) drawItem(item);
+    const cull = window.PowerformStudio && window.PowerformStudio.isRectInViewport;
+    for (const item of b.items) {
+      if (cull && !cull(itemBounds(item), S.panX, S.panY, S.zoom, w, h, 96)) continue;
+      drawItem(item);
+    }
     if (liveStroke) drawStrokeItem(Object.assign({}, liveStroke, { id: '_live' }));
+    if (S.remoteLiveStroke) drawStrokeItem(Object.assign({}, S.remoteLiveStroke, { id: '_remote_live' }));
     if (liveLasso && liveLasso.length > 1) {
       ctx.save();
       ctx.beginPath();
@@ -275,6 +294,11 @@ function draw() {
     }
   }
   ctx.restore();
+
+  // Graphite smart alignment snap guides
+  if (S.snapGuides && S.snapGuides.length > 0 && window.PowerformStudio) {
+    window.PowerformStudio.drawSnapGuides(ctx, S.snapGuides, worldToScreen);
+  }
 
   // Selection ring & handles (screen space, on top)
   drawSelection(b);
@@ -591,7 +615,9 @@ function drawStrokeItem(item) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.beginPath();
-  const pts = item.points;
+  const pts = (item.id !== '_live' && window.PowerformStudio)
+    ? window.PowerformStudio.decimatePointsForZoom(item.points, S.zoom)
+    : item.points;
   ctx.moveTo(pts[0].x, pts[0].y);
   if (pts.length === 1) ctx.lineTo(pts[0].x + 0.1, pts[0].y + 0.1);
   else for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
@@ -1133,6 +1159,70 @@ function updatePalette() {
 // ---------- Pointer interactions on canvas ----------
 let drag = null; // {mode:'move'|'pan'|'draw'|'erase'|'lasso'|'resize'|'rotate', ...}
 
+let holdShapeTimer = null;
+let snappedShapeCandidate = null;
+let lastPreviewSentAt = 0;
+
+function emitStrokePreview(strokeObj) {
+  window.dispatchEvent(new CustomEvent('powerform-stroke-preview', {
+    detail: { boardId: S.boardId, stroke: strokeObj }
+  }));
+}
+
+function findShapeByTitle(name) {
+  const lib = window.REPLICA_SHAPES;
+  if (!lib || !Array.isArray(lib.categories)) return null;
+  const target = String(name || '').toLowerCase();
+  for (const cat of lib.categories) {
+    for (const sh of (cat.shapes || [])) {
+      if ((sh.name || '').toLowerCase() === target) return sh;
+    }
+  }
+  return null;
+}
+
+function applyRecognizedShape(b, candidate, strokeObj) {
+  if (!b || !candidate) return false;
+  if (candidate.kind === 'line') {
+    pushHistory();
+    b.items.push({
+      id: uid(),
+      type: 'stroke',
+      points: [{ x: candidate.x1, y: candidate.y1 }, { x: candidate.x2, y: candidate.y2 }],
+      brush: strokeObj.brush || 'basic',
+      width: strokeObj.width || 4,
+      color: strokeObj.color || '#5ac8f5',
+      opacity: strokeObj.opacity != null ? strokeObj.opacity : 1
+    });
+    touch(b); renderSidebar();
+    return true;
+  }
+  const shapeName = candidate.kind === 'rect' ? 'Rectangle' : 'Circle';
+  const def = findShapeByTitle(shapeName);
+  const c = strokeObj.color || '#5ac8f5';
+  pushHistory();
+  const it = {
+    id: uid(),
+    type: 'shape',
+    x: candidate.x,
+    y: candidate.y,
+    w: Math.max(24, candidate.width),
+    h: Math.max(24, candidate.height),
+    width: Math.max(24, candidate.width),
+    height: Math.max(24, candidate.height),
+    shapeId: def ? def.id : shapeName.toLowerCase(),
+    name: def ? def.name : shapeName,
+    path: def ? def.path : (candidate.kind === 'rect' ? 'M0,0 H100 V100 H0 Z' : 'M50,0 A50,50 0 1,1 49.9,0 Z'),
+    viewBox: def ? def.viewBox : '0 0 100 100',
+    fill: hexToRgba(c, 0.22),
+    stroke: c
+  };
+  b.items.push(it);
+  setSelection([it.id]);
+  touch(b); renderSidebar();
+  return true;
+}
+
 function onPointerDown(e) {
   if (S.editing) commitEdit();
   closePopovers(e.target);
@@ -1140,6 +1230,17 @@ function onPointerDown(e) {
   const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
   const wpt = screenToWorld(sx, sy);
   const middle = e.button === 1;
+
+  // PixiEditor Eyedropper mode
+  if (S.eyedropper) {
+    const sampled = window.PowerformStudio ? window.PowerformStudio.sampleCanvasHex(ctx, e.clientX, e.clientY, canvas) : null;
+    S.eyedropper = false;
+    const eyeBtn = $('btnEyedropper');
+    if (eyeBtn) eyeBtn.classList.remove('active');
+    canvas.style.cursor = '';
+    if (sampled) setActiveColor(sampled);
+    return;
+  }
 
   if (S.drawing && !middle) {
     // Tablet touch palm-rejection: pan with finger in drawing mode
@@ -1254,8 +1355,21 @@ function onPointerMove(e) {
       pushHistory();
       drag.moved = true;
     }
-    const dx = wpt.x - drag.startWpt.x;
-    const dy = wpt.y - drag.startWpt.y;
+    let dx = wpt.x - drag.startWpt.x;
+    let dy = wpt.y - drag.startWpt.y;
+    S.snapGuides = [];
+    // Graphite smart alignment snap guides (when moving non-stroke items)
+    if (window.PowerformStudio && drag.entries.length === 1 && drag.entries[0].item.type !== 'stroke') {
+      const moving = drag.entries[0];
+      const bb = itemBounds(moving.item);
+      const proposed = { x: moving.x + dx, y: moving.y + dy, w: bb.w, h: bb.h };
+      const b = board();
+      const others = b ? b.items.filter(i => i.id !== moving.item.id && i.type !== 'stroke').map(itemBounds) : [];
+      const snap = window.PowerformStudio.computeSnapGuides(proposed, others, 6 / S.zoom);
+      dx += snap.dx;
+      dy += snap.dy;
+      S.snapGuides = snap.guides;
+    }
     for (const entry of drag.entries) {
       if (entry.item.type === 'stroke') {
         for (let k = 0; k < entry.points.length; k++) {
@@ -1315,8 +1429,34 @@ function onPointerMove(e) {
     requestRender();
   } else if (drag.mode === 'draw' && liveStroke) {
     const last = liveStroke.points[liveStroke.points.length - 1];
-    const dx = wpt.x - last.x, dy = wpt.y - last.y;
-    if (dx * dx + dy * dy > 1) liveStroke.points.push({ x: wpt.x, y: wpt.y });
+    const nextPt = (S.tool === 'pen' && S.stabilizer > 0 && window.PowerformStudio)
+      ? window.PowerformStudio.stabilizePoint(last, wpt, S.stabilizer)
+      : wpt;
+    const dx = nextPt.x - last.x, dy = nextPt.y - last.y;
+    if (dx * dx + dy * dy > 1) {
+      liveStroke.points.push({ x: nextPt.x, y: nextPt.y });
+      snappedShapeCandidate = null;
+      if (holdShapeTimer) clearTimeout(holdShapeTimer);
+      if (S.tool === 'pen' && S.autoShape && window.PowerformStudio) {
+        holdShapeTimer = setTimeout(() => {
+          if (drag && drag.mode === 'draw' && liveStroke && liveStroke.points.length >= 6) {
+            const rec = window.PowerformStudio.recognizeDrawnShape(liveStroke.points);
+            if (rec) {
+              snappedShapeCandidate = rec;
+              if (rec.kind === 'line') {
+                liveStroke.points = [{ x: rec.x1, y: rec.y1 }, { x: rec.x2, y: rec.y2 }];
+                requestRender();
+              }
+            }
+          }
+        }, 420);
+      }
+      const now = Date.now();
+      if (now - lastPreviewSentAt > 36) {
+        lastPreviewSentAt = now;
+        emitStrokePreview(liveStroke);
+      }
+    }
     requestRender();
   } else if (drag.mode === 'erase') {
     if (eraseAlong(drag.last, wpt)) drag.erased = true;
@@ -1351,7 +1491,20 @@ function onPointerUp(e) {
       requestRender();
     }
   } else if (mode === 'draw' && liveStroke) {
+    if (holdShapeTimer) { clearTimeout(holdShapeTimer); holdShapeTimer = null; }
+    emitStrokePreview(null);
     const b = board();
+    if (b && snappedShapeCandidate && S.tool === 'pen') {
+      const cand = snappedShapeCandidate;
+      snappedShapeCandidate = null;
+      applyRecognizedShape(b, cand, liveStroke);
+      liveStroke = null;
+      canvas.style.cursor = '';
+      drag = null;
+      requestRender();
+      return;
+    }
+    snappedShapeCandidate = null;
     if (b && liveStroke.points.length > 0 && S.tool === 'pen') {
       const res = detectScribbleErase(liveStroke.points, b.items, S.scribbleConfig);
       if (res.isScribble) {
@@ -1368,6 +1521,9 @@ function onPointerUp(e) {
       }
     }
     if (b && liveStroke.points.length > 0) {
+      if (S.tool === 'pen' && S.stabilizer >= 2 && window.PowerformStudio) {
+        liveStroke.points = window.PowerformStudio.smoothStrokePoints(liveStroke.points, S.stabilizer);
+      }
       pushHistory();
       b.items.push(Object.assign({ id: uid(), type: 'stroke' }, liveStroke));
       touch(b); renderSidebar();
@@ -1375,6 +1531,7 @@ function onPointerUp(e) {
     liveStroke = null;
     requestRender();
   } else if (mode === 'move' || mode === 'resize' || mode === 'rotate') {
+    S.snapGuides = [];
     if (drag.moved) {
       touch(board());
       renderSidebar();
@@ -2004,7 +2161,10 @@ function openBoard(id) {
   $('appView').classList.remove('hidden');
   // center view
   S.zoom = 1; S.panX = 0; S.panY = 0;
+  S.frameIndex = -1;
   updateZoomLabel();
+  updatePaperLabel();
+  updateFramesLabel();
   renderBoardTitle();
   renderSidebar();
   requestRender();
@@ -2067,9 +2227,98 @@ function toggleLightBackground() {
   document.body.classList.toggle('light-canvas', light);
   document.body.classList.toggle('dark-canvas', !light);
   const b = board();
-  if (b) { b.lightBackground = light; save(); }
+  if (b) {
+    b.lightBackground = light;
+    if (window.PowerformStudio && Array.isArray(b.items)) {
+      for (const it of b.items) {
+        if ((it.type === 'stroke' || it.type === 'text') && it.color) {
+          it.color = window.PowerformStudio.invertInkForTheme(it.color, light);
+        }
+      }
+    }
+    save();
+  }
   $('toolLight').title = light ? 'Show with Dark Background' : 'Show with Light Background';
   $('toolLight').classList.toggle('active', light);
+  requestRender();
+}
+
+function updatePaperLabel() {
+  const b = board();
+  const style = b ? (b.paperStyle || (b.showGrid === false ? 'none' : 'dots')) : 'dots';
+  const names = { dots: 'Dots', grid: 'Grid', ruled: 'Ruled', isometric: 'Iso', none: 'None' };
+  const lbl = $('paperStyleLabel');
+  if (lbl) lbl.textContent = names[style] || 'Dots';
+  const btn = $('gridToggle');
+  if (btn) {
+    btn.classList.toggle('active', style !== 'none');
+    btn.setAttribute('aria-pressed', String(style !== 'none'));
+  }
+}
+
+function cyclePaperStyle() {
+  const b = board();
+  if (!b) return;
+  const styles = (window.PowerformStudio && window.PowerformStudio.PAPER_STYLES) || ['dots', 'grid', 'ruled', 'isometric', 'none'];
+  const cur = b.paperStyle || (b.showGrid === false ? 'none' : 'dots');
+  const next = styles[(styles.indexOf(cur) + 1) % styles.length];
+  b.paperStyle = next;
+  b.showGrid = next !== 'none';
+  save();
+  updatePaperLabel();
+  requestRender();
+}
+
+function toggleZenFocus(force) {
+  S.zenFocus = typeof force === 'boolean' ? force : !S.zenFocus;
+  document.body.classList.toggle('zen-focus', S.zenFocus);
+  const pill = $('zenExitPill');
+  if (pill) pill.classList.toggle('hidden', !S.zenFocus);
+  const btn = $('toolFocus');
+  if (btn) {
+    btn.classList.toggle('active', S.zenFocus);
+    btn.setAttribute('aria-pressed', String(S.zenFocus));
+  }
+  requestRender();
+}
+
+function updateFramesLabel() {
+  const b = board();
+  const frames = (b && Array.isArray(b.frames)) ? b.frames : [];
+  const lbl = $('frameLabel');
+  if (!lbl) return;
+  if (frames.length === 0) {
+    lbl.textContent = 'Frames';
+  } else {
+    const idx = S.frameIndex >= 0 && S.frameIndex < frames.length ? S.frameIndex + 1 : 1;
+    lbl.textContent = `${idx}/${frames.length}`;
+  }
+}
+
+function addFrameFromView() {
+  const b = board();
+  if (!b) return;
+  if (!Array.isArray(b.frames)) b.frames = [];
+  b.frames.push({ id: uid(), panX: S.panX, panY: S.panY, zoom: S.zoom });
+  S.frameIndex = b.frames.length - 1;
+  touch(b);
+  updateFramesLabel();
+}
+
+function stepFrame(delta) {
+  const b = board();
+  const frames = (b && Array.isArray(b.frames)) ? b.frames : [];
+  if (frames.length === 0) return;
+  let next = S.frameIndex < 0 ? 0 : S.frameIndex + delta;
+  if (next < 0) next = frames.length - 1;
+  if (next >= frames.length) next = 0;
+  S.frameIndex = next;
+  const f = frames[next];
+  S.panX = f.panX;
+  S.panY = f.panY;
+  S.zoom = clamp(f.zoom || 1, MIN_ZOOM, MAX_ZOOM);
+  updateZoomLabel();
+  updateFramesLabel();
   requestRender();
 }
 
@@ -2102,11 +2351,15 @@ window.ReplicaApp = {
       case 'closeShapeLibrary': toggleShapeLibrary(false); break;
       case 'toggleDrawing': setDrawingMode(!S.drawing); break;
       case 'toggleGrid': {
-        const b = board();
-        if (b) { b.showGrid = b.showGrid === false ? true : false; save(); }
-        const on = b ? b.showGrid !== false : true;
-        $('gridToggle').classList.toggle('active', on);
-        $('gridToggle').setAttribute('aria-pressed', String(on));
+        cyclePaperStyle();
+        break;
+      }
+      case 'toggleFocus': toggleZenFocus(); break;
+      case 'addFrame': addFrameFromView(); break;
+      case 'prevFrame': stepFrame(-1); break;
+      case 'nextFrame': stepFrame(1); break;
+      case 'setRemoteLiveStroke': {
+        S.remoteLiveStroke = (payload && payload.boardId === S.boardId) ? payload.stroke : null;
         requestRender();
         break;
       }
@@ -2131,6 +2384,7 @@ window.ReplicaApp = {
       }
       case 'exportJson': exportBoardJson(); break;
       case 'exportMarkdown': exportBoardMarkdown(); break;
+      case 'exportSvg': exportBoardSvg(); break;
       case 'exportPng': exportBoardPng(); break;
       case 'syncFromStorage': {
         S.boards = load();
@@ -2240,6 +2494,19 @@ function init() {
   $('toolMolecule').addEventListener('click', () => window.ReplicaApp.run('insertMolecule'));
   $('toolDrawing').addEventListener('click', () => window.ReplicaApp.run('toggleDrawing'));
   $('toolLight').addEventListener('click', () => window.ReplicaApp.run('toggleLightBackground'));
+  if ($('toolFocus')) $('toolFocus').addEventListener('click', () => window.ReplicaApp.run('toggleFocus'));
+  if ($('zenExitPill')) $('zenExitPill').addEventListener('click', () => toggleZenFocus(false));
+  if ($('framePrev')) $('framePrev').addEventListener('click', () => window.ReplicaApp.run('prevFrame'));
+  if ($('frameNext')) $('frameNext').addEventListener('click', () => window.ReplicaApp.run('nextFrame'));
+  if ($('frameAdd')) $('frameAdd').addEventListener('click', () => window.ReplicaApp.run('addFrame'));
+  if ($('frameLabel')) $('frameLabel').addEventListener('click', () => window.ReplicaApp.run('nextFrame'));
+  if ($('btnEyedropper')) {
+    $('btnEyedropper').addEventListener('click', () => {
+      S.eyedropper = !S.eyedropper;
+      $('btnEyedropper').classList.toggle('active', S.eyedropper);
+      canvas.style.cursor = S.eyedropper ? 'crosshair' : '';
+    });
+  }
   initExportMenu();
 
   // Gallery
@@ -2292,6 +2559,30 @@ function init() {
   canvas.addEventListener('dblclick', onDoubleClick);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
+  // Saber multi-touch 2-finger tap Undo / 3-finger tap Redo
+  let touchTap = null;
+  canvas.addEventListener('touchstart', (e) => {
+    const count = e.touches.length;
+    if (count >= 2 && count <= 3) {
+      touchTap = {
+        count,
+        t: Date.now(),
+        pts: Array.from(e.touches).map(t => ({ x: t.clientX, y: t.clientY }))
+      };
+    } else if (count > 3) {
+      touchTap = null;
+    }
+  }, { passive: true });
+  canvas.addEventListener('touchend', (e) => {
+    if (!touchTap || e.touches.length !== 0) return;
+    const dt = Date.now() - touchTap.t;
+    if (dt < 280) {
+      if (touchTap.count === 2) window.ReplicaApp.run('undo');
+      else if (touchTap.count === 3) window.ReplicaApp.run('redo');
+    }
+    touchTap = null;
+  }, { passive: true });
+
   // Keyboard
   document.addEventListener('keydown', (e) => {
     const tag = (document.activeElement && document.activeElement.tagName) || '';
@@ -2332,6 +2623,15 @@ function init() {
     }
     if (e.key === ' ' && !typing) { S.spaceDown = true; if (!drag) canvas.style.cursor = 'grab'; e.preventDefault(); }
     if (typing) return;
+    if (e.key === 'Tab' && S.view === 'board') { e.preventDefault(); toggleZenFocus(); return; }
+    if (e.key.toLowerCase() === 'i' && S.view === 'board' && !e.metaKey && !e.ctrlKey) {
+      S.eyedropper = !S.eyedropper;
+      if ($('btnEyedropper')) $('btnEyedropper').classList.toggle('active', S.eyedropper);
+      canvas.style.cursor = S.eyedropper ? 'crosshair' : '';
+      return;
+    }
+    if (e.key === '[' && S.view === 'board') { e.preventDefault(); stepFrame(-1); return; }
+    if (e.key === ']' && S.view === 'board') { e.preventDefault(); stepFrame(1); return; }
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === 'z') {
       e.preventDefault();
@@ -2496,6 +2796,21 @@ function initPenPopover() {
   buildQuickSwatches('penQuickSwatches');
   $('penWidthRange').addEventListener('input', (e) => setStrokeWidth(Number(e.target.value)));
   $('penOpacityRange').addEventListener('input', (e) => setStrokeOpacity(Number(e.target.value)));
+  const stabRange = $('penStabilizerRange');
+  const stabVal = $('penStabilizerVal');
+  if (stabRange) {
+    stabRange.value = String(S.stabilizer);
+    if (stabVal) stabVal.textContent = S.stabilizer > 0 ? String(S.stabilizer) : 'Off';
+    stabRange.addEventListener('input', (e) => {
+      S.stabilizer = Number(e.target.value) || 0;
+      if (stabVal) stabVal.textContent = S.stabilizer > 0 ? String(S.stabilizer) : 'Off';
+    });
+  }
+  const autoShape = $('penAutoShapeToggle');
+  if (autoShape) {
+    autoShape.checked = !!S.autoShape;
+    autoShape.addEventListener('change', (e) => { S.autoShape = !!e.target.checked; });
+  }
 }
 
 function syncPenPopover() {
@@ -3810,6 +4125,13 @@ function exportBoardMarkdown() {
   saveExportFile(sanitizeExportName(b.title) + '.md', md, false);
 }
 
+function exportBoardSvg() {
+  const b = board();
+  if (!b || !window.PowerformStudio) return;
+  const svg = window.PowerformStudio.exportBoardToSvg(b, isLight(), (it) => findShapeByTitle(it.name));
+  saveExportFile(sanitizeExportName(b.title) + '.svg', svg, false);
+}
+
 function exportBoardPng() {
   const b = board();
   if (!b || !canvas) return;
@@ -3832,6 +4154,7 @@ function initExportMenu() {
   });
   $('btnExportJson').addEventListener('click', () => { closeDrop(); exportBoardJson(); });
   $('btnExportMarkdown').addEventListener('click', () => { closeDrop(); exportBoardMarkdown(); });
+  if ($('btnExportSvg')) $('btnExportSvg').addEventListener('click', () => { closeDrop(); exportBoardSvg(); });
   $('btnExportPng').addEventListener('click', () => { closeDrop(); exportBoardPng(); });
   document.addEventListener('pointerdown', (e) => {
     if (!drop.classList.contains('hidden') && !e.target.closest('.export-menu-wrap')) {

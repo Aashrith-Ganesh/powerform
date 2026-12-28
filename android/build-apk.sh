@@ -30,6 +30,7 @@ cp "$ROOT_DIR/web/pad.html" "$ASSETS_DIR/pad.html"
 cp "$ROOT_DIR/web/app.css" "$ASSETS_DIR/app.css"
 cp "$ROOT_DIR/web/app.js" "$ASSETS_DIR/app.js"
 cp "$ROOT_DIR/web/sync.js" "$ASSETS_DIR/sync.js"
+cp -R "$ROOT_DIR/web/js" "$ASSETS_DIR/js"
 cp -R "$ROOT_DIR/web/assets" "$ASSETS_DIR/assets"
 
 echo "==> Cleaning build directory"

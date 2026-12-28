@@ -242,6 +242,12 @@
     }
   }
 
+  window.addEventListener('powerform-stroke-preview', (ev) => {
+    const d = ev && ev.detail;
+    if (!d) return;
+    sendWs({ type: 'stroke-preview', boardId: d.boardId, stroke: d.stroke || null });
+  });
+
   // ---------- Storage Hook for Outbound Board Updates ----------
   function installStorageHook() {
     const origSetItem = Storage.prototype.setItem;
@@ -355,6 +361,12 @@
         if (idx >= 0) boards[idx] = msg.board;
         else boards.push(msg.board);
         applyRemoteBoards(boards, targetId);
+      } else if (msg.type === 'stroke-preview') {
+        if (window.ReplicaApp && typeof window.ReplicaApp.run === 'function') {
+          try {
+            window.ReplicaApp.run('setRemoteLiveStroke', { boardId: msg.boardId, stroke: msg.stroke || null });
+          } catch {}
+        }
       } else if (msg.type === 'awareness' && msg.role === 'pad') {
         if ('cursor' in msg) {
           padCursor = msg.cursor;
