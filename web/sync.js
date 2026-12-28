@@ -32,28 +32,20 @@
   }
 
   function resolveSyncWsUrl() {
-    const isAndroid = /Android/i.test(navigator.userAgent || '') || Boolean(window.Capacitor);
-    const isHttp = location.protocol === 'http:' || location.protocol === 'https:';
-    const isLocalhost = !location.hostname ||
-      location.hostname === 'localhost' ||
-      location.hostname === '127.0.0.1' ||
-      location.hostname === '::1';
-
-    if (isAndroid || isHttp || !isLocalhost) {
-      try {
-        const activeId = localStorage.getItem(ACTIVE_DEVICE_KEY) || '';
-        const rawDevices = localStorage.getItem(DEVICES_KEY);
-        const devices = rawDevices ? JSON.parse(rawDevices) : [];
-        if (activeId && Array.isArray(devices)) {
-          const dev = devices.find(d => d && d.id === activeId);
-          if (dev && (dev.host || dev.url)) {
-            const normalized = normalizeWsUrl(dev.host || dev.url);
-            if (normalized) return normalized;
-          }
+    // Prefer an explicitly paired device first (critical for file:// WebViews on iOS/macOS).
+    try {
+      const activeId = localStorage.getItem(ACTIVE_DEVICE_KEY) || '';
+      const rawDevices = localStorage.getItem(DEVICES_KEY);
+      const devices = rawDevices ? JSON.parse(rawDevices) : [];
+      if (activeId && Array.isArray(devices)) {
+        const dev = devices.find(d => d && d.id === activeId);
+        if (dev && (dev.host || dev.url)) {
+          const normalized = normalizeWsUrl(dev.host || dev.url);
+          if (normalized) return normalized;
         }
-      } catch {
-        // ignore storage/parse errors
       }
+    } catch {
+      // ignore storage/parse errors
     }
 
     if (location.protocol && location.protocol.startsWith('http') && location.hostname) {
@@ -289,7 +281,26 @@
 
   function applyRemoteBoards(boards, targetBoardId) {
     if (!Array.isArray(boards)) return;
-    writeLocalBoards(boards);
+    const localBoards = readLocalBoards();
+    const mergedMap = new Map();
+    let needsPush = false;
+
+    for (const remote of boards) {
+      if (!remote || !remote.id) continue;
+      mergedMap.set(remote.id, remote);
+    }
+
+    for (const local of localBoards) {
+      if (!local || !local.id) continue;
+      const remote = mergedMap.get(local.id);
+      if (!remote || (local.updatedAt || 0) > (remote.updatedAt || 0)) {
+        mergedMap.set(local.id, local);
+        needsPush = true;
+      }
+    }
+
+    const mergedBoards = Array.from(mergedMap.values());
+    writeLocalBoards(mergedBoards);
     if (window.ReplicaApp && typeof window.ReplicaApp.run === 'function') {
       try {
         window.ReplicaApp.run('syncFromStorage', targetBoardId);
@@ -298,8 +309,16 @@
       }
     }
     window.dispatchEvent(new CustomEvent('powerform:board-update', {
-      detail: { boards, boardId: targetBoardId || activeBoardIdFromDOM() },
+      detail: { boards: mergedBoards, boardId: targetBoardId || activeBoardIdFromDOM() },
     }));
+
+    if (needsPush) {
+      sendWs({
+        type: 'sync-state',
+        boards: mergedBoards,
+        activeBoardId: activeBoardIdFromDOM(),
+      });
+    }
   }
 
   // ---------- WebSocket Connection ----------
@@ -332,16 +351,8 @@
     sock.addEventListener('open', () => {
       if (ws !== sock) return;
       connected = true;
-      const boards = readLocalBoards();
-      if (boards.length > 0) {
-        sendWs({
-          type: 'sync-state',
-          boards,
-          activeBoardId: activeBoardIdFromDOM(),
-        });
-      } else {
-        sendWs({ type: 'sync-request' });
-      }
+      // Always pull authoritative server state first so stale local storage never overwrites live boards
+      sendWs({ type: 'sync-request' });
       lastViewportJson = '';
       broadcastViewport();
     });
@@ -352,8 +363,19 @@
       try { msg = JSON.parse(ev.data); } catch { return; }
       if (!msg || typeof msg !== 'object') return;
 
-      if (msg.type === 'sync-state' && Array.isArray(msg.boards) && msg.boards.length > 0) {
-        applyRemoteBoards(msg.boards, msg.activeBoardId);
+      if (msg.type === 'sync-state' && Array.isArray(msg.boards)) {
+        if (msg.boards.length > 0) {
+          applyRemoteBoards(msg.boards, msg.activeBoardId);
+        } else {
+          const localBoards = readLocalBoards();
+          if (localBoards.length > 0) {
+            sendWs({
+              type: 'sync-state',
+              boards: localBoards,
+              activeBoardId: activeBoardIdFromDOM(),
+            });
+          }
+        }
       } else if (msg.type === 'board-update' && msg.board) {
         const boards = readLocalBoards();
         const targetId = msg.boardId || msg.board.id;

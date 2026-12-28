@@ -9,6 +9,7 @@ import WebKit
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private var window: NSWindow!
     private var webView: WKWebView!
+    private var fullScreenMenuItem: NSMenuItem?
 
     // MARK: - Lifecycle
 
@@ -271,6 +272,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if action == "__fullscreen__" {
             item.action = #selector(toggleFullScreen(_:))
             item.target = nil
+            fullScreenMenuItem = item
+            NotificationCenter.default.addObserver(forName: NSWindow.didEnterFullScreenNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.fullScreenMenuItem?.title = "Exit Full Screen"
+            }
+            NotificationCenter.default.addObserver(forName: NSWindow.didExitFullScreenNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.fullScreenMenuItem?.title = "Enter Full Screen"
+            }
             return item
         }
         if let action {
@@ -301,23 +309,76 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     @objc private func exportBoardAsPDF(_ sender: Any?) {
-        let pdfConfig = WKPDFConfiguration()
-        webView.createPDF(configuration: pdfConfig) { [weak self] result in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                switch result {
-                case .success(let data):
-                    let panel = NSSavePanel()
-                    panel.allowedContentTypes = [.pdf]
-                    panel.nameFieldStringValue = "Powerform Board.pdf"
-                    panel.beginSheetModal(for: self.window) { response in
-                        if response == .OK, let url = panel.url {
-                            try? data.write(to: url)
+        let prepareScript = """
+        (function() {
+            if (!document.getElementById('__powerform-pdf-export-style')) {
+                var style = document.createElement('style');
+                style.id = '__powerform-pdf-export-style';
+                style.textContent = [
+                    'body.exporting-pdf .sidebar,',
+                    'body.exporting-pdf #topbar,',
+                    'body.exporting-pdf .topbar,',
+                    'body.exporting-pdf #zoomPill,',
+                    'body.exporting-pdf #framesPill,',
+                    'body.exporting-pdf .frames-pill,',
+                    'body.exporting-pdf #gridPill,',
+                    'body.exporting-pdf #drawingRibbon,',
+                    'body.exporting-pdf .drawing-ribbon,',
+                    'body.exporting-pdf #zenExitPill,',
+                    'body.exporting-pdf .sticky-palette,',
+                    'body.exporting-pdf .selection-bar,',
+                    'body.exporting-pdf .toast {',
+                    '  display: none !important;',
+                    '}',
+                    'html:has(body.exporting-pdf),',
+                    'body.exporting-pdf,',
+                    'body.exporting-pdf .app-view,',
+                    'body.exporting-pdf .main-col,',
+                    'body.exporting-pdf .canvas-wrap {',
+                    '  width: 100% !important;',
+                    '  height: 100% !important;',
+                    '  margin: 0 !important;',
+                    '  padding: 0 !important;',
+                    '  overflow: visible !important;',
+                    '}',
+                    'body.exporting-pdf #boardCanvas {',
+                    '  width: 100% !important;',
+                    '  height: auto !important;',
+                    '}'
+                ].join('\\n');
+                (document.head || document.documentElement).appendChild(style);
+            }
+            if (document.body) {
+                document.body.classList.add('exporting-pdf');
+            }
+            if (window.ReplicaApp && typeof window.ReplicaApp.run === 'function') {
+                window.ReplicaApp.run('render');
+            }
+        })();
+        """
+        let restoreScript = "document.body && document.body.classList.remove('exporting-pdf'); if (window.ReplicaApp && typeof window.ReplicaApp.run === 'function') window.ReplicaApp.run('render');"
+
+        webView.evaluateJavaScript(prepareScript) { [weak self] _, _ in
+            guard let self else { return }
+            let pdfConfig = WKPDFConfiguration()
+            self.webView.createPDF(configuration: pdfConfig) { [weak self] result in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.webView.evaluateJavaScript(restoreScript, completionHandler: nil)
+                    switch result {
+                    case .success(let data):
+                        let panel = NSSavePanel()
+                        panel.allowedContentTypes = [.pdf]
+                        panel.nameFieldStringValue = "Powerform Board.pdf"
+                        panel.beginSheetModal(for: self.window) { response in
+                            if response == .OK, let url = panel.url {
+                                try? data.write(to: url)
+                            }
                         }
+                    case .failure(let error):
+                        let alert = NSAlert(error: error)
+                        alert.beginSheetModal(for: self.window, completionHandler: nil)
                     }
-                case .failure(let error):
-                    let alert = NSAlert(error: error)
-                    alert.beginSheetModal(for: self.window, completionHandler: nil)
                 }
             }
         }

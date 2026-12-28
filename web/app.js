@@ -21,13 +21,13 @@ const QUICK_SWATCHES = ['#5ac8f5', '#ff375f', '#ff9f0a', '#32d74b', '#ffffff', '
 
 const SCRIBBLE_CONFIG_KEY = 'freeform-replica:scribble-config';
 const SCRIBBLE_DEFAULTS = {
-  minPoints: 8,
-  minSegmentLength: 4,
-  minReversals: 6,
-  minDensity: 3.1,
-  minSelfCrossings: 4,
-  minPathLength: 70,
-  overlapPadding: 6
+  minPoints: 6,
+  minSegmentLength: 5,
+  minReversals: 4,
+  minDensity: 2.6,
+  minSelfCrossings: 3,
+  minPathLength: 60,
+  overlapPadding: 8
 };
 
 function loadScribbleConfig() {
@@ -88,6 +88,24 @@ const uid = () => 'i' + Date.now().toString(36) + Math.random().toString(36).sli
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const isLight = () => document.body.classList.contains('light-canvas');
 
+function hexToRgba(hex, alpha) {
+  const clean = String(hex || '').replace('#', '').trim();
+  let r = 90, g = 200, b = 245;
+  if (clean.length === 3) {
+    r = parseInt(clean[0] + clean[0], 16);
+    g = parseInt(clean[1] + clean[1], 16);
+    b = parseInt(clean[2] + clean[2], 16);
+  } else if (clean.length === 6) {
+    r = parseInt(clean.slice(0, 2), 16);
+    g = parseInt(clean.slice(2, 4), 16);
+    b = parseInt(clean.slice(4, 6), 16);
+  }
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) {
+    r = 90; g = 200; b = 245;
+  }
+  return `rgba(${r}, ${g}, ${b}, ${alpha == null ? 1 : alpha})`;
+}
+
 function load() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -95,8 +113,31 @@ function load() {
     return Array.isArray(arr) ? arr : [];
   } catch (e) { return []; }
 }
+let lastStorageWarnTs = 0;
+function showStorageWarning(msg) {
+  const now = Date.now();
+  if (now - lastStorageWarnTs < 6000) return;
+  lastStorageWarnTs = now;
+  let el = document.getElementById('storageWarnToast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'storageWarnToast';
+    el.style.cssText = 'position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:9999;background:rgba(255,55,95,0.94);color:#fff;padding:8px 14px;border-radius:999px;font-size:12.5px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,0.4);pointer-events:none;';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(el._hideTimer);
+  el._hideTimer = setTimeout(() => { el.style.display = 'none'; }, 4500);
+}
+
 function save() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(S.boards)); } catch (e) {}
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(S.boards));
+  } catch (e) {
+    console.warn('[Powerform] localStorage save failed:', e);
+    showStorageWarning('Storage full — export your board (JSON/SVG) to avoid losing changes');
+  }
 }
 const saveBoards = save;
 function board() { return S.boards.find(b => b.id === S.boardId) || null; }
@@ -307,6 +348,7 @@ function draw() {
 
 function drawSelection(b) {
   if (!b) return;
+  if (document.body && document.body.classList.contains('exporting-pdf')) return;
   const selIds = getSelectedIds();
   if (selIds.length === 0) return;
   const selItems = selIds.map(id => b.items.find(i => i.id === id)).filter(Boolean);
@@ -611,17 +653,41 @@ function drawStrokeItem(item) {
   if (!item.points || item.points.length === 0) return;
   ctx.strokeStyle = strokeStyleFor(ctx, item.brush || 'basic', item.color || '#5ac8f5', S.zoom);
   ctx.globalAlpha = item.opacity != null ? item.opacity : 1;
-  ctx.lineWidth = item.width || 4;
+  const baseWidth = item.width || 4;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.beginPath();
   const pts = (item.id !== '_live' && window.PowerformStudio)
     ? window.PowerformStudio.decimatePointsForZoom(item.points, S.zoom)
     : item.points;
-  ctx.moveTo(pts[0].x, pts[0].y);
-  if (pts.length === 1) ctx.lineTo(pts[0].x + 0.1, pts[0].y + 0.1);
-  else for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
-  ctx.stroke();
+  const hasPressure = pts.some(p => p && typeof p.p === 'number');
+  if (hasPressure) {
+    const widthFor = (p) => baseWidth * (0.35 + 1.15 * clamp(typeof p === 'number' ? p : 0.5, 0.05, 1));
+    if (pts.length === 1) {
+      ctx.lineWidth = widthFor(pts[0].p);
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      ctx.lineTo(pts[0].x + 0.1, pts[0].y + 0.1);
+      ctx.stroke();
+    } else {
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        const p0 = typeof a.p === 'number' ? a.p : 0.5;
+        const p1 = typeof b.p === 'number' ? b.p : 0.5;
+        ctx.lineWidth = widthFor((p0 + p1) * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+    }
+  } else {
+    ctx.lineWidth = baseWidth;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    if (pts.length === 1) ctx.lineTo(pts[0].x + 0.1, pts[0].y + 0.1);
+    else for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.stroke();
+  }
   ctx.globalAlpha = 1;
 }
 
@@ -807,7 +873,7 @@ function rotateSelected(deltaRad) {
       const cx = bb.x + bb.w / 2, cy = bb.y + bb.h / 2;
       it.points = it.points.map(p => {
         const dx = p.x - cx, dy = p.y - cy;
-        return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos };
+        return Object.assign({}, p, { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos });
       });
     } else {
       it.rotation = (it.rotation || 0) + deltaRad;
@@ -828,7 +894,7 @@ function duplicateSelected() {
     const copy = JSON.parse(JSON.stringify(orig));
     copy.id = uid();
     if (copy.type === 'stroke') {
-      copy.points = copy.points.map(p => ({ x: p.x + 20, y: p.y + 20 }));
+      copy.points = copy.points.map(p => Object.assign({}, p, { x: p.x + 20, y: p.y + 20 }));
     } else {
       copy.x = (copy.x || 0) + 20;
       copy.y = (copy.y || 0) + 20;
@@ -939,6 +1005,11 @@ function updatePalette() {
     swatchWrap.appendChild(sep);
     bar.appendChild(swatchWrap);
 
+    const setShapeColor = (it, hex) => {
+      it.color = hex;
+      it.stroke = hex;
+      it.fill = hexToRgba(hex, 0.22);
+    };
     const shapeWrap = document.createElement('div');
     shapeWrap.id = 'shapeSwatches';
     shapeWrap.className = 'shape-swatches-row';
@@ -956,7 +1027,7 @@ function updatePalette() {
         const targets = curBoard.items.filter(i => curIds.has(i.id) && i.type === 'shape');
         if (targets.length === 0) return;
         pushHistory();
-        for (const it of targets) it.color = hex;
+        for (const it of targets) setShapeColor(it, hex);
         touch(curBoard); requestRender();
       });
       shapeWrap.appendChild(sw);
@@ -980,7 +1051,7 @@ function updatePalette() {
         shapePickerHistoryPushed = true;
       }
       const hex = e.target.value;
-      for (const it of targets) it.color = hex;
+      for (const it of targets) setShapeColor(it, hex);
       touch(curBoard); requestRender();
     });
     shapePicker.addEventListener('change', (e) => {
@@ -994,7 +1065,7 @@ function updatePalette() {
         shapePickerHistoryPushed = true;
       }
       const hex = e.target.value;
-      for (const it of targets) it.color = hex;
+      for (const it of targets) setShapeColor(it, hex);
       shapePickerHistoryPushed = false;
       touch(curBoard); requestRender();
     });
@@ -1198,6 +1269,7 @@ function applyRecognizedShape(b, candidate, strokeObj) {
     return true;
   }
   const shapeName = candidate.kind === 'rect' ? 'Rectangle' : 'Circle';
+  if (Math.min(candidate.width || 0, candidate.height || 0) < 64 || Math.max(candidate.width || 0, candidate.height || 0) < 88) return false;
   const def = findShapeByTitle(shapeName);
   const c = strokeObj.color || '#5ac8f5';
   pushHistory();
@@ -1214,6 +1286,7 @@ function applyRecognizedShape(b, candidate, strokeObj) {
     name: def ? def.name : shapeName,
     path: def ? def.path : (candidate.kind === 'rect' ? 'M0,0 H100 V100 H0 Z' : 'M50,0 A50,50 0 1,1 49.9,0 Z'),
     viewBox: def ? def.viewBox : '0 0 100 100',
+    color: c,
     fill: hexToRgba(c, 0.22),
     stroke: c
   };
@@ -1223,7 +1296,19 @@ function applyRecognizedShape(b, candidate, strokeObj) {
   return true;
 }
 
+function getPointerPressure(e) {
+  if (!e || e.pointerType !== 'pen') return undefined;
+  const p = typeof e.pressure === 'number' && Number.isFinite(e.pressure) ? e.pressure : 0.5;
+  return clamp(p > 0 ? p : 0.5, 0.05, 1);
+}
+
 function onPointerDown(e) {
+  // True palm rejection: ignore touch events while an active pen stroke/erase/lasso is in progress
+  if (e.pointerType === 'touch' &&
+      ((drag && (drag.mode === 'draw' || drag.mode === 'erase' || drag.mode === 'lasso') && drag.pointerType === 'pen') ||
+       liveStroke)) {
+    return;
+  }
   if (S.editing) commitEdit();
   closePopovers(e.target);
   const rect = canvas.getBoundingClientRect();
@@ -1233,7 +1318,8 @@ function onPointerDown(e) {
 
   // PixiEditor Eyedropper mode
   if (S.eyedropper) {
-    const sampled = window.PowerformStudio ? window.PowerformStudio.sampleCanvasHex(ctx, e.clientX, e.clientY, canvas) : null;
+    const emptyBg = isLight() ? '#f5f5f7' : '#1e1e20';
+    const sampled = window.PowerformStudio ? window.PowerformStudio.sampleCanvasHex(ctx, e.clientX, e.clientY, canvas, emptyBg) : null;
     S.eyedropper = false;
     const eyeBtn = $('btnEyedropper');
     if (eyeBtn) eyeBtn.classList.remove('active');
@@ -1243,16 +1329,16 @@ function onPointerDown(e) {
   }
 
   if (S.drawing && !middle) {
-    // Tablet touch palm-rejection: pan with finger in drawing mode
+    // Tablet touch palm-rejection: pan with finger in drawing mode (only when no pen stroke is active)
     if (e.pointerType === 'touch') {
-      drag = { mode: 'pan', sx, sy, panX: S.panX, panY: S.panY };
+      drag = { mode: 'pan', pointerId: e.pointerId, pointerType: e.pointerType, sx, sy, panX: S.panX, panY: S.panY };
       canvas.setPointerCapture(e.pointerId);
       canvas.style.cursor = 'grabbing';
       return;
     }
     if (S.tool === 'lasso') {
       liveLasso = [{ x: wpt.x, y: wpt.y }];
-      drag = { mode: 'lasso' };
+      drag = { mode: 'lasso', pointerId: e.pointerId, pointerType: e.pointerType };
       canvas.setPointerCapture(e.pointerId);
       requestRender();
       return;
@@ -1261,21 +1347,23 @@ function onPointerDown(e) {
       const b = board();
       const snap = b ? JSON.stringify(b.items) : null;
       const hit = eraseAlong(wpt, wpt);
-      drag = { mode: 'erase', last: wpt, snap, erased: hit };
+      drag = { mode: 'erase', pointerId: e.pointerId, pointerType: e.pointerType, last: wpt, snap, erased: hit };
       canvas.setPointerCapture(e.pointerId);
       return;
     }
     const isHl = S.tool === 'highlighter';
     const baseOp = isHl ? 0.4 : (S.brush === 'pencil' ? 0.85 : S.brush === 'featheredBrush' ? 0.75 : 1);
+    const penP = getPointerPressure(e);
+    const initPt = penP != null ? { x: wpt.x, y: wpt.y, p: penP } : { x: wpt.x, y: wpt.y };
     liveStroke = {
       type: 'stroke',
-      points: [{ x: wpt.x, y: wpt.y }],
+      points: [initPt],
       brush: S.brush,
       width: isHl ? S.width * 3 : S.width,
       color: isHl ? S.hlColor : S.color,
       opacity: clamp(baseOp * S.opacity, 0.05, 1)
     };
-    drag = { mode: 'draw' };
+    drag = { mode: 'draw', pointerId: e.pointerId, pointerType: e.pointerType, lastRawWpt: initPt };
     canvas.setPointerCapture(e.pointerId);
     requestRender();
     return;
@@ -1285,11 +1373,12 @@ function onPointerDown(e) {
     const handleHit = hitTestHandle(wpt.x, wpt.y);
     if (handleHit) {
       if (handleHit.type === 'rotate') {
-        drag = { mode: 'rotate', item: handleHit.item, cx: handleHit.cx, cy: handleHit.cy, moved: false };
+        drag = { mode: 'rotate', pointerId: e.pointerId, item: handleHit.item, cx: handleHit.cx, cy: handleHit.cy, moved: false };
       } else {
         const bb = itemBounds(handleHit.item);
         drag = {
           mode: 'resize',
+          pointerId: e.pointerId,
           item: handleHit.item,
           handle: handleHit.handle,
           origX: bb.x,
@@ -1318,9 +1407,9 @@ function onPointerDown(e) {
       const entries = (b ? b.items : [hit])
         .filter(i => moveIds.has(i.id))
         .map(it => it.type === 'stroke'
-          ? { item: it, points: it.points.map(p => ({ x: p.x, y: p.y })) }
+          ? { item: it, points: it.points.map(p => Object.assign({}, p)) }
           : { item: it, x: it.x, y: it.y });
-      drag = { mode: 'move', startWpt: wpt, entries, moved: false };
+      drag = { mode: 'move', pointerId: e.pointerId, startWpt: wpt, entries, moved: false };
       canvas.setPointerCapture(e.pointerId);
       requestRender();
       return;
@@ -1333,13 +1422,14 @@ function onPointerDown(e) {
     }
   }
   // pan (empty canvas, space, or middle button)
-  drag = { mode: 'pan', sx, sy, panX: S.panX, panY: S.panY };
+  drag = { mode: 'pan', pointerId: e.pointerId, pointerType: e.pointerType, sx, sy, panX: S.panX, panY: S.panY };
   canvas.setPointerCapture(e.pointerId);
   canvas.style.cursor = 'grabbing';
 }
 
 function onPointerMove(e) {
   if (!drag) return;
+  if (drag.pointerId != null && e.pointerId !== drag.pointerId) return;
   const rect = canvas.getBoundingClientRect();
   const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
   const wpt = screenToWorld(sx, sy);
@@ -1428,20 +1518,23 @@ function onPointerMove(e) {
     if (dx * dx + dy * dy > 4) liveLasso.push({ x: wpt.x, y: wpt.y });
     requestRender();
   } else if (drag.mode === 'draw' && liveStroke) {
+    const penP = getPointerPressure(e);
+    const rawPt = penP != null ? { x: wpt.x, y: wpt.y, p: penP } : wpt;
+    drag.lastRawWpt = rawPt;
     const last = liveStroke.points[liveStroke.points.length - 1];
     const nextPt = (S.tool === 'pen' && S.stabilizer > 0 && window.PowerformStudio)
-      ? window.PowerformStudio.stabilizePoint(last, wpt, S.stabilizer)
-      : wpt;
+      ? window.PowerformStudio.stabilizePoint(last, rawPt, S.stabilizer)
+      : rawPt;
     const dx = nextPt.x - last.x, dy = nextPt.y - last.y;
     if (dx * dx + dy * dy > 1) {
-      liveStroke.points.push({ x: nextPt.x, y: nextPt.y });
+      liveStroke.points.push(penP != null ? { x: nextPt.x, y: nextPt.y, p: penP } : { x: nextPt.x, y: nextPt.y });
       snappedShapeCandidate = null;
       if (holdShapeTimer) clearTimeout(holdShapeTimer);
       if (S.tool === 'pen' && S.autoShape && window.PowerformStudio) {
         holdShapeTimer = setTimeout(() => {
           if (drag && drag.mode === 'draw' && liveStroke && liveStroke.points.length >= 6) {
             const rec = window.PowerformStudio.recognizeDrawnShape(liveStroke.points);
-            if (rec) {
+            if (rec && (rec.kind === 'line' || (Math.min(rec.width || 0, rec.height || 0) >= 64 && Math.max(rec.width || 0, rec.height || 0) >= 88))) {
               snappedShapeCandidate = rec;
               if (rec.kind === 'line') {
                 liveStroke.points = [{ x: rec.x1, y: rec.y1 }, { x: rec.x2, y: rec.y2 }];
@@ -1467,6 +1560,7 @@ function onPointerMove(e) {
 
 function onPointerUp(e) {
   if (!drag) return;
+  if (drag.pointerId != null && e && e.pointerId !== drag.pointerId) return;
   const mode = drag.mode;
   if (mode === 'lasso' && liveLasso) {
     const b = board();
@@ -1505,6 +1599,26 @@ function onPointerUp(e) {
       return;
     }
     snappedShapeCandidate = null;
+    // Flush final raw pointer coordinate so stabilizer lag doesn't shorten fast strokes
+    if (liveStroke.points.length > 0) {
+      let endPt = drag.lastRawWpt || null;
+      if (e && e.type !== 'pointercancel' && typeof e.clientX === 'number' && typeof e.clientY === 'number') {
+        const rect = canvas.getBoundingClientRect();
+        const wEnd = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+        const lastPt = liveStroke.points[liveStroke.points.length - 1];
+        const endP = e.pointerType === 'pen'
+          ? (typeof e.pressure === 'number' && e.pressure > 0 ? clamp(e.pressure, 0.05, 1) : (typeof lastPt.p === 'number' ? lastPt.p : 0.5))
+          : undefined;
+        endPt = endP != null ? { x: wEnd.x, y: wEnd.y, p: endP } : { x: wEnd.x, y: wEnd.y };
+      }
+      if (endPt) {
+        const lastPt = liveStroke.points[liveStroke.points.length - 1];
+        const dx = endPt.x - lastPt.x, dy = endPt.y - lastPt.y;
+        if (dx * dx + dy * dy > 1) {
+          liveStroke.points.push(endPt);
+        }
+      }
+    }
     if (b && liveStroke.points.length > 0 && S.tool === 'pen') {
       const res = detectScribbleErase(liveStroke.points, b.items, S.scribbleConfig);
       if (res.isScribble) {
@@ -1581,13 +1695,44 @@ function computeStrokeMetrics(points, minSegLen = SCRIBBLE_DEFAULTS.minSegmentLe
   }
 
   let reversals = 0;
+  let totalAbsAngle = 0;
+  let sumAbsDx = 0;
+  let sumAbsDy = 0;
+  for (let i = 1; i < sampled.length; i++) {
+    sumAbsDx += Math.abs(sampled[i].x - sampled[i - 1].x);
+    sumAbsDy += Math.abs(sampled[i].y - sampled[i - 1].y);
+  }
   for (let i = 2; i < sampled.length; i++) {
     const dx1 = sampled[i - 1].x - sampled[i - 2].x;
     const dy1 = sampled[i - 1].y - sampled[i - 2].y;
     const dx2 = sampled[i].x - sampled[i - 1].x;
     const dy2 = sampled[i].y - sampled[i - 1].y;
-    if (dx1 * dx2 + dy1 * dy2 < 0) reversals++;
+    const dot = dx1 * dx2 + dy1 * dy2;
+    if (dot < 0) reversals++;
+    const cross = dx1 * dy2 - dy1 * dx2;
+    totalAbsAngle += Math.abs(Math.atan2(cross, dot));
   }
+  const first = sampled[0], last = sampled[sampled.length - 1];
+  const xProgression = sumAbsDx > 1 ? Math.abs(last.x - first.x) / sumAbsDx : 0;
+  const yProgression = sumAbsDy > 1 ? Math.abs(last.y - first.y) / sumAbsDy : 0;
+  const bboxW = maxX - minX;
+  const bboxH = maxY - minY;
+  const netSpanX = bboxW > 1 ? Math.abs(last.x - first.x) / bboxW : 0;
+
+  // Measure largest monotonic leftward/rightward backtrack relative to bboxW
+  let maxBacktrackX = 0;
+  let runDx = 0;
+  const mainSign = (last.x - first.x) >= 0 ? 1 : -1;
+  for (let i = 1; i < sampled.length; i++) {
+    const dx = (sampled[i].x - sampled[i - 1].x) * mainSign;
+    if (dx < 0) {
+      runDx += -dx;
+      if (runDx > maxBacktrackX) maxBacktrackX = runDx;
+    } else {
+      runDx = 0;
+    }
+  }
+  const maxBacktrackRatio = bboxW > 1 ? maxBacktrackX / bboxW : 0;
 
   let selfCrossings = 0;
   const segCount = sampled.length - 1;
@@ -1605,7 +1750,21 @@ function computeStrokeMetrics(points, minSegLen = SCRIBBLE_DEFAULTS.minSegmentLe
     }
   }
 
-  return { pointCount: points.length, pathLength, diagonal, density, reversals, selfCrossings };
+  return {
+    pointCount: points.length,
+    pathLength,
+    diagonal,
+    density,
+    reversals,
+    selfCrossings,
+    xProgression,
+    yProgression,
+    netSpanX,
+    maxBacktrackRatio,
+    totalAbsAngle,
+    bboxW,
+    bboxH
+  };
 }
 
 function segmentsIntersect(a, b, c, d) {
@@ -1697,10 +1856,19 @@ function detectScribbleErase(strokePoints, items, config) {
     return { isScribble: false, metrics: null, hitIds: [] };
   }
   const metrics = computeStrokeMetrics(strokePoints, cfg.minSegmentLength);
-  const isGesture = metrics.pathLength >= cfg.minPathLength &&
-                    metrics.reversals >= cfg.minReversals &&
-                    metrics.density >= cfg.minDensity &&
-                    metrics.selfCrossings >= cfg.minSelfCrossings;
+  if (metrics.pathLength < cfg.minPathLength) {
+    return { isScribble: false, metrics, hitIds: [] };
+  }
+  // Cursive writing ("llll", words) advances across X with small loop-backs (< 0.38 * bboxW)
+  // rather than sweeping back and forth across the full width of the target.
+  const isCursive = (metrics.xProgression >= 0.42 && (metrics.selfCrossings >= 2 || metrics.reversals < 4)) ||
+                    (metrics.xProgression >= 0.20 && metrics.netSpanX >= 0.50 && metrics.maxBacktrackRatio < 0.38 && metrics.selfCrossings >= 2);
+  const isBackAndForth = metrics.reversals >= cfg.minReversals &&
+                         metrics.density >= cfg.minDensity;
+  const isCircularScribble = metrics.xProgression < 0.40 &&
+                             metrics.density >= 3.2 &&
+                             (metrics.totalAbsAngle >= 10.5 || metrics.selfCrossings >= cfg.minSelfCrossings);
+  const isGesture = !isCursive && (isBackAndForth || isCircularScribble);
   if (!isGesture) {
     return { isScribble: false, metrics, hitIds: [] };
   }
@@ -1713,49 +1881,126 @@ function calibrateScribbleConfig(normalStrokes, scribbleStrokes, baseConfig) {
   const nMetrics = (normalStrokes || []).map(pts => computeStrokeMetrics(pts, base.minSegmentLength));
   const sMetrics = (scribbleStrokes || []).map(pts => computeStrokeMetrics(pts, base.minSegmentLength));
 
-  const pickThreshold = (key, fallback, floor, isFloat) => {
+  const pickThreshold = (key, fallback, floor, ceiling, isFloat) => {
     const nMax = nMetrics.length ? Math.max(...nMetrics.map(m => m[key])) : 0;
     const sMin = sMetrics.length ? Math.min(...sMetrics.map(m => m[key])) : fallback;
     const blended = nMetrics.length && sMetrics.length
       ? nMax + 0.75 * (sMin - nMax)
       : (sMetrics.length ? sMin : fallback);
     const val = isFloat ? Number(blended.toFixed(2)) : Math.round(blended);
-    return Math.max(floor, val);
+    return Math.min(ceiling, Math.max(floor, val));
   };
 
   return Object.assign({}, base, {
-    minReversals: pickThreshold('reversals', base.minReversals, 5, false),
-    minDensity: pickThreshold('density', base.minDensity, 3.0, true),
-    minSelfCrossings: pickThreshold('selfCrossings', base.minSelfCrossings, 4, false),
-    minPathLength: pickThreshold('pathLength', base.minPathLength, 40, false),
+    minReversals: pickThreshold('reversals', base.minReversals, 4, 10, false),
+    minDensity: pickThreshold('density', base.minDensity, 2.6, 4.5, true),
+    minSelfCrossings: pickThreshold('selfCrossings', base.minSelfCrossings, 3, 8, false),
+    minPathLength: pickThreshold('pathLength', base.minPathLength, 40, 140, false),
   });
 }
 
 function eraseAlong(a, c) {
   const b = board(); if (!b) return false;
   const radius = Math.max(8, S.width * 2) / S.zoom;
-  const segLen = Math.hypot(c.x - a.x, c.y - a.y) || 1;
-  const steps = Math.max(1, Math.ceil(segLen / (radius * 0.6)));
-  const pts = [];
-  for (let i = 0; i <= steps; i++) {
-    pts.push({ x: a.x + (c.x - a.x) * i / steps, y: a.y + (c.y - a.y) * i / steps });
-  }
-  let removed = false;
+  let modified = false;
   for (let i = b.items.length - 1; i >= 0; i--) {
     const it = b.items[i];
-    if (it.type !== 'stroke') continue;
-    let hit = false;
-    for (const p of it.points) {
-      if (pts.some(q => Math.hypot(p.x - q.x, p.y - q.y) < radius)) { hit = true; break; }
+    if (it.type !== 'stroke' || !Array.isArray(it.points) || it.points.length === 0) continue;
+    const pts = it.points;
+    const segments = [];
+    let current = [];
+    let anyErased = false;
+    for (let k = 0; k < pts.length; k++) {
+      const p = pts[k];
+      const hitPt = pointToSegDist(p.x, p.y, a.x, a.y, c.x, c.y) < radius;
+      if (hitPt) {
+        anyErased = true;
+        if (current.length > 0) {
+          segments.push(current);
+          current = [];
+        }
+        continue;
+      }
+      if (current.length > 0 && k > 0) {
+        const prev = pts[k - 1];
+        const midX = (prev.x + p.x) * 0.5, midY = (prev.y + p.y) * 0.5;
+        if (segmentsIntersect(prev, p, a, c) || pointToSegDist(midX, midY, a.x, a.y, c.x, c.y) < radius) {
+          anyErased = true;
+          segments.push(current);
+          current = [];
+        }
+      }
+      current.push(p);
     }
-    if (hit) {
+    if (current.length > 0) segments.push(current);
+    if (!anyErased) continue;
+
+    const minPts = pts.length === 1 ? 1 : 2;
+    let surviving = segments.filter(seg => seg.length >= minPts);
+    // Preserve partial trim on a 2-point straight stroke when one endpoint or middle is erased
+    if (pts.length === 2 && surviving.length === 0) {
+      if (segments.length === 1 && segments[0].length === 1) {
+        const keepPt = segments[0][0];
+        const dropPt = keepPt === pts[0] ? pts[1] : pts[0];
+        const vx = dropPt.x - keepPt.x, vy = dropPt.y - keepPt.y;
+        const segLen = Math.hypot(vx, vy);
+        if (segLen > 2) {
+          const ux = vx / segLen, uy = vy / segLen;
+          const dx = keepPt.x - c.x, dy = keepPt.y - c.y;
+          const bCoef = 2 * (dx * ux + dy * uy);
+          const cCoef = dx * dx + dy * dy - radius * radius;
+          const disc = bCoef * bCoef - 4 * cCoef;
+          let trimDist = segLen * 0.5;
+          if (disc >= 0) {
+            const t1 = (-bCoef - Math.sqrt(disc)) * 0.5;
+            const t2 = (-bCoef + Math.sqrt(disc)) * 0.5;
+            const valid = [t1, t2].filter(t => t > 2 && t < segLen);
+            if (valid.length > 0) trimDist = Math.min(...valid);
+          }
+          trimDist = Math.max(2, Math.min(segLen - 2, trimDist));
+          const trimmedEnd = { x: keepPt.x + ux * trimDist, y: keepPt.y + uy * trimDist };
+          if (keepPt.p !== undefined) trimmedEnd.p = dropPt.p !== undefined ? dropPt.p : keepPt.p;
+          surviving = [keepPt === pts[0] ? [keepPt, trimmedEnd] : [trimmedEnd, keepPt]];
+        }
+      } else if (segments.length === 2 && segments[0].length === 1 && segments[1].length === 1) {
+        const p0 = pts[0], p1 = pts[1];
+        const vx = p1.x - p0.x, vy = p1.y - p0.y;
+        const segLen = Math.hypot(vx, vy);
+        if (segLen > 4) {
+          const ux = vx / segLen, uy = vy / segLen;
+          const proj = Math.max(0, Math.min(segLen, (c.x - p0.x) * ux + (c.y - p0.y) * uy));
+          const leftDist = proj - radius;
+          const rightDist = proj + radius;
+          const out = [];
+          if (leftDist >= 2) {
+            const tEnd = { x: p0.x + ux * leftDist, y: p0.y + uy * leftDist };
+            if (p0.p !== undefined) tEnd.p = p0.p;
+            out.push([p0, tEnd]);
+          }
+          if (segLen - rightDist >= 2) {
+            const tStart = { x: p0.x + ux * rightDist, y: p0.y + uy * rightDist };
+            if (p1.p !== undefined) tStart.p = p1.p;
+            out.push([tStart, p1]);
+          }
+          surviving = out;
+        }
+      }
+    }
+    modified = true;
+    if (surviving.length === 0) {
       b.items.splice(i, 1);
-      removed = true;
       setSelection(getSelectedIds().filter(id => id !== it.id));
+    } else if (surviving.length === 1) {
+      it.points = surviving[0];
+    } else {
+      const replacements = surviving.map((segPts, idx) =>
+        Object.assign({}, it, { id: idx === 0 ? it.id : uid(), points: segPts })
+      );
+      b.items.splice(i, 1, ...replacements);
     }
   }
-  if (removed) requestRender();
-  return removed;
+  if (modified) requestRender();
+  return modified;
 }
 
 function onWheel(e) {
@@ -2334,6 +2579,7 @@ window.ReplicaApp = {
       case 'duplicateBoard': duplicateBoard(); break;
       case 'renameBoard': if (S.view === 'board') startRename(); break;
       case 'closeBoard': closeBoard(); break;
+      case 'render': draw(); break;
       case 'deleteSelected': deleteSelected(); break;
       case 'duplicateSelected': duplicateSelected(); break;
       case 'selectAll': {
@@ -4128,7 +4374,7 @@ function exportBoardMarkdown() {
 function exportBoardSvg() {
   const b = board();
   if (!b || !window.PowerformStudio) return;
-  const svg = window.PowerformStudio.exportBoardToSvg(b, isLight(), (it) => findShapeByTitle(it.name));
+  const svg = window.PowerformStudio.exportBoardToSvg(b, isLight(), (it) => findShapeByTitle(it.shapeName || it.name));
   saveExportFile(sanitizeExportName(b.title) + '.svg', svg, false);
 }
 

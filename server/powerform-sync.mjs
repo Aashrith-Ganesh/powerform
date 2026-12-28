@@ -263,17 +263,41 @@ function handleWsMessage(client, rawText) {
 
     case 'sync-state': {
       if (Array.isArray(msg.boards)) {
-        if (msg.boards.length > 0 || boardsState.length === 0) {
+        if (boardsState.length === 0) {
           boardsState = msg.boards;
           if (msg.activeBoardId) activeBoardId = msg.activeBoardId;
-          schedulePersist();
-          broadcast({
-            type: 'sync-state',
-            boards: boardsState,
-            activeBoardId,
-            boardViewport,
-          }, client);
+        } else {
+          // Merge by id, keeping the newer updatedAt so stale clients cannot overwrite live boards
+          const map = new Map(boardsState.map(b => [b.id, b]));
+          let changed = false;
+          for (const incoming of msg.boards) {
+            if (!incoming || !incoming.id) continue;
+            const existing = map.get(incoming.id);
+            if (!existing || (incoming.updatedAt || 0) > (existing.updatedAt || 0)) {
+              map.set(incoming.id, incoming);
+              changed = true;
+            }
+          }
+          if (changed) {
+            boardsState = Array.from(map.values());
+          } else {
+            // Send authoritative server state back to the stale client
+            sendWsText(client, {
+              type: 'sync-state',
+              boards: boardsState,
+              activeBoardId,
+              boardViewport,
+            });
+            break;
+          }
         }
+        schedulePersist();
+        broadcast({
+          type: 'sync-state',
+          boards: boardsState,
+          activeBoardId,
+          boardViewport,
+        }, client);
       }
       break;
     }
@@ -284,8 +308,18 @@ function handleWsMessage(client, rawText) {
       if (targetId) {
         const idx = boardsState.findIndex(b => b.id === targetId);
         if (msg.board && typeof msg.board === 'object') {
-          if (idx >= 0) boardsState[idx] = msg.board;
-          else boardsState.push(msg.board);
+          if (idx >= 0) {
+            const curTs = boardsState[idx].updatedAt || 0;
+            const incTs = msg.board.updatedAt || 0;
+            if (incTs >= curTs) {
+              boardsState[idx] = msg.board;
+            } else {
+              sendWsText(client, { type: 'board-update', boardId: targetId, board: boardsState[idx] });
+              break;
+            }
+          } else {
+            boardsState.push(msg.board);
+          }
         } else if (idx >= 0) {
           if (Array.isArray(msg.items)) boardsState[idx].items = msg.items;
           if (typeof msg.title === 'string') boardsState[idx].title = msg.title;
@@ -398,7 +432,29 @@ const server = http.createServer((req, res) => {
   res.end('Not found');
 });
 
+function isAllowedOrigin(origin) {
+  if (!origin || origin === 'null') return true; // native WKWebView / Android WebView / file://
+  if (origin.startsWith('file://') || origin.startsWith('capacitor://')) return true;
+  try {
+    const u = new URL(origin);
+    const h = (u.hostname || '').toLowerCase();
+    if (h === 'localhost' || h === '127.0.0.1' || h === '::1' || h.endsWith('.local')) return true;
+    if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+    if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+    if (/^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 server.on('upgrade', (req, socket) => {
+  const origin = req.headers.origin;
+  if (!isAllowedOrigin(origin)) {
+    socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+    socket.destroy();
+    return;
+  }
   const upgrade = (req.headers.upgrade || '').toLowerCase();
   const key = req.headers['sec-websocket-key'];
   if (upgrade !== 'websocket' || !key) {

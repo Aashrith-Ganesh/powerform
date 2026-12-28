@@ -20,20 +20,28 @@
   // 1. Krita: Live Stroke Stabilizer
   function stabilizePoint(prevPt, rawPt, level) {
     const lvl = Math.max(0, Math.min(10, Number(level) || 0));
-    if (!prevPt || lvl <= 0) return { x: rawPt.x, y: rawPt.y };
+    const pProp = typeof rawPt.p === 'number' ? { p: rawPt.p } : null;
+    if (!prevPt || lvl <= 0) return Object.assign({ x: rawPt.x, y: rawPt.y }, pProp);
     // Exponential moving average: higher level = smoother lag
     const alpha = Math.max(0.14, 1 - lvl * 0.082);
-    return {
+    return Object.assign({
       x: prevPt.x + (rawPt.x - prevPt.x) * alpha,
       y: prevPt.y + (rawPt.y - prevPt.y) * alpha
-    };
+    }, pProp);
   }
 
   function smoothStrokePoints(points, level) {
     const lvl = Math.max(0, Math.min(10, Number(level) || 0));
     if (!Array.isArray(points) || points.length < 3 || lvl < 2) return points;
     const passes = lvl >= 7 ? 2 : 1;
-    let pts = points.map(p => ({ x: p.x, y: p.y }));
+    let pts = points.map(p => (typeof p.p === 'number' ? { x: p.x, y: p.y, p: p.p } : { x: p.x, y: p.y }));
+    const interpPt = (a, b, wa, wb) => {
+      const pt = { x: wa * a.x + wb * b.x, y: wa * a.y + wb * b.y };
+      if (typeof a.p === 'number' && typeof b.p === 'number') {
+        pt.p = wa * a.p + wb * b.p;
+      }
+      return pt;
+    };
     for (let pass = 0; pass < passes; pass++) {
       if (pts.length < 3) break;
       const next = [pts[0]];
@@ -41,10 +49,10 @@
         const a = pts[i];
         const b = pts[i + 1];
         if (i > 0) {
-          next.push({ x: 0.75 * a.x + 0.25 * b.x, y: 0.75 * a.y + 0.25 * b.y });
+          next.push(interpPt(a, b, 0.75, 0.25));
         }
         if (i < pts.length - 2) {
-          next.push({ x: 0.25 * a.x + 0.75 * b.x, y: 0.25 * a.y + 0.75 * b.y });
+          next.push(interpPt(a, b, 0.25, 0.75));
         }
       }
       next.push(pts[pts.length - 1]);
@@ -96,8 +104,9 @@
       }
     }
 
-    // Closed shape check: endpoints relatively close compared to perimeter/diag
-    if (chord < diag * 0.42 && w >= 18 && h >= 18) {
+    // Closed shape check: endpoints relatively close compared to perimeter/diag,
+    // and large enough not to hijack small/medium handwritten digits/letters ("0", "O", "o")
+    if (chord < diag * 0.42 && Math.min(w, h) >= 64 && Math.max(w, h) >= 88) {
       const cx = minX + w / 2;
       const cy = minY + h / 2;
       const rx = w / 2;
@@ -456,8 +465,11 @@
         const shapeDef = typeof shapeLookup === 'function' ? shapeLookup(it) : null;
         const pathD = it.path || (shapeDef && shapeDef.path) || '';
         const vb = parseViewBoxStr(it.viewBox || (shapeDef && shapeDef.viewBox) || '0 0 100 100');
-        const stroke = it.stroke || '#5ac8f5';
-        const fill = it.fill || 'rgba(90,200,245,0.22)';
+        const baseColor = it.color || it.stroke || '#5ac8f5';
+        const rgb = hexToRgb(baseColor);
+        const defaultFill = rgb ? `rgba(${rgb.r},${rgb.g},${rgb.b},0.22)` : 'rgba(90,200,245,0.22)';
+        const fill = (it.fill && (!it.color || !it.stroke || it.color === it.stroke)) ? it.fill : defaultFill;
+        const stroke = baseColor;
         if (pathD) {
           const sx = w / Math.max(1, vb[2]);
           const sy = h / Math.max(1, vb[3]);
@@ -485,7 +497,7 @@
   }
 
   // 4. PixiEditor: Canvas Pixel Eyedropper Helper
-  function sampleCanvasHex(ctx, clientX, clientY, canvasEl) {
+  function sampleCanvasHex(ctx, clientX, clientY, canvasEl, emptyBgHex) {
     if (!ctx || !canvasEl) return null;
     const rect = canvasEl.getBoundingClientRect();
     const dpr = canvasEl.width / Math.max(1, rect.width);
@@ -493,6 +505,7 @@
     const py = Math.max(0, Math.min(canvasEl.height - 1, Math.round((clientY - rect.top) * dpr)));
     try {
       const data = ctx.getImageData(px, py, 1, 1).data;
+      if (data[3] < 10) return emptyBgHex || null;
       return rgbToHex(data[0], data[1], data[2]);
     } catch {
       return null;

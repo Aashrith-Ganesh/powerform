@@ -972,12 +972,12 @@
   const SCRIBBLE_CONFIG_KEY = 'freeform-replica:scribble-config';
   const SCRIBBLE_DEFAULTS = {
     minPoints: 8,
-    minSegmentLength: 4,
-    minReversals: 6,
-    minDensity: 3.1,
-    minSelfCrossings: 4,
-    minPathLength: 70,
-    overlapPadding: 6,
+    minSegmentLength: 5,
+    minReversals: 4,
+    minDensity: 2.6,
+    minSelfCrossings: 3,
+    minPathLength: 60,
+    overlapPadding: 8,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -1200,50 +1200,95 @@
   // ---------- Scribble-to-Erase Detection ----------
   function computeStrokeMetrics(points, minSegLen = SCRIBBLE_DEFAULTS.minSegmentLength) {
     if (!points || points.length < 2) {
-      return { pathLength: 0, reversals: 0, density: 0, selfCrossings: 0 };
-    }
-    const pts = [points[0]];
-    for (let i = 1; i < points.length; i++) {
-      const prev = pts[pts.length - 1];
-      if (Math.hypot(points[i].x - prev.x, points[i].y - prev.y) >= minSegLen) {
-        pts.push(points[i]);
-      }
+      return { pointCount: points ? points.length : 0, pathLength: 0, diagonal: 0, density: 0, reversals: 0, selfCrossings: 0, xProgression: 0, yProgression: 0, netSpanX: 0, totalAbsAngle: 0 };
     }
     let pathLength = 0;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i];
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
       if (p.x < minX) minX = p.x;
       if (p.y < minY) minY = p.y;
       if (p.x > maxX) maxX = p.x;
       if (p.y > maxY) maxY = p.y;
-      if (i > 0) pathLength += Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y);
+      if (i > 0) pathLength += Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y);
     }
+    const diagonal = Math.hypot(maxX - minX, maxY - minY);
+    const density = diagonal > 1 ? pathLength / diagonal : 0;
+
+    const sampled = [points[0]];
+    for (let i = 1; i < points.length; i++) {
+      const prev = sampled[sampled.length - 1];
+      if (Math.hypot(points[i].x - prev.x, points[i].y - prev.y) >= minSegLen) {
+        sampled.push(points[i]);
+      }
+    }
+    if (sampled.length > 1) {
+      const lastOrig = points[points.length - 1];
+      const lastSamp = sampled[sampled.length - 1];
+      if (lastOrig !== lastSamp && Math.hypot(lastOrig.x - lastSamp.x, lastOrig.y - lastSamp.y) > 0.5) {
+        sampled.push(lastOrig);
+      }
+    }
+
     let reversals = 0;
-    for (let i = 2; i < pts.length; i++) {
-      const dx1 = pts[i - 1].x - pts[i - 2].x;
-      const dy1 = pts[i - 1].y - pts[i - 2].y;
-      const dx2 = pts[i].x - pts[i - 1].x;
-      const dy2 = pts[i].y - pts[i - 1].y;
-      const m1 = Math.hypot(dx1, dy1);
-      const m2 = Math.hypot(dx2, dy2);
-      if (m1 > 0 && m2 > 0 && (dx1 * dx2 + dy1 * dy2) / (m1 * m2) < -0.35) {
-        reversals++;
-      }
+    let totalAbsAngle = 0;
+    let sumAbsDx = 0;
+    let sumAbsDy = 0;
+    for (let i = 1; i < sampled.length; i++) {
+      sumAbsDx += Math.abs(sampled[i].x - sampled[i - 1].x);
+      sumAbsDy += Math.abs(sampled[i].y - sampled[i - 1].y);
     }
+    for (let i = 2; i < sampled.length; i++) {
+      const dx1 = sampled[i - 1].x - sampled[i - 2].x;
+      const dy1 = sampled[i - 1].y - sampled[i - 2].y;
+      const dx2 = sampled[i].x - sampled[i - 1].x;
+      const dy2 = sampled[i].y - sampled[i - 1].y;
+      const dot = dx1 * dx2 + dy1 * dy2;
+      if (dot < 0) reversals++;
+      const cross = dx1 * dy2 - dy1 * dx2;
+      totalAbsAngle += Math.abs(Math.atan2(cross, dot));
+    }
+    const first = sampled[0], last = sampled[sampled.length - 1];
+    const xProgression = sumAbsDx > 1 ? Math.abs(last.x - first.x) / sumAbsDx : 0;
+    const yProgression = sumAbsDy > 1 ? Math.abs(last.y - first.y) / sumAbsDy : 0;
+    const bboxW = maxX - minX;
+    const netSpanX = bboxW > 1 ? Math.abs(last.x - first.x) / bboxW : 0;
+
     let selfCrossings = 0;
-    for (let i = 0; i < pts.length - 3; i++) {
-      for (let j = i + 2; j < pts.length - 1; j++) {
-        if (segmentsIntersect(pts[i], pts[i + 1], pts[j], pts[j + 1])) selfCrossings++;
+    const segCount = sampled.length - 1;
+    for (let i = 0; i < segCount; i++) {
+      const a = sampled[i], b = sampled[i + 1];
+      const aMinX = Math.min(a.x, b.x), aMaxX = Math.max(a.x, b.x);
+      const aMinY = Math.min(a.y, b.y), aMaxY = Math.max(a.y, b.y);
+      for (let j = i + 3; j < segCount; j++) {
+        const c = sampled[j], d = sampled[j + 1];
+        if (Math.max(c.x, d.x) < aMinX || Math.min(c.x, d.x) > aMaxX ||
+            Math.max(c.y, d.y) < aMinY || Math.min(c.y, d.y) > aMaxY) {
+          continue;
+        }
+        if (segmentsIntersect(a, b, c, d)) selfCrossings++;
       }
     }
-    const diag = Math.max(12, Math.hypot(maxX - minX, maxY - minY));
-    return { pathLength, reversals, density: pathLength / diag, selfCrossings };
+    return {
+      pointCount: points.length,
+      pathLength,
+      diagonal,
+      density,
+      reversals,
+      selfCrossings,
+      xProgression,
+      yProgression,
+      netSpanX,
+      totalAbsAngle,
+    };
   }
 
   function segmentsIntersect(a, b, c, d) {
-    const ccw = (p1, p2, p3) => (p3.y - p1.y) * (p2.x - p1.x) > (p2.y - p1.y) * (p3.x - p1.x);
-    return ccw(a, c, d) !== ccw(b, c, d) && ccw(a, b, c) !== ccw(a, b, d);
+    const ccw = (p1, p2, p3) => (p3.y - p1.y) * (p2.x - p1.x) - (p2.y - p1.y) * (p3.x - p1.x);
+    const d1 = ccw(c, d, a), d2 = ccw(c, d, b);
+    const d3 = ccw(a, b, c), d4 = ccw(a, b, d);
+    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
+           ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
   }
 
   function pointToSegDist(px, py, ax, ay, bx, by) {
@@ -1317,10 +1362,17 @@
       return { isScribble: false, hitIds: [] };
     }
     const m = computeStrokeMetrics(strokePoints, cfg.minSegmentLength);
-    const isGesture = m.pathLength >= cfg.minPathLength &&
-      m.reversals >= cfg.minReversals &&
-      m.density >= cfg.minDensity &&
-      m.selfCrossings >= cfg.minSelfCrossings;
+    if (m.pathLength < cfg.minPathLength) {
+      return { isScribble: false, hitIds: [] };
+    }
+    const isCursive = (m.xProgression >= 0.42 || (m.xProgression >= 0.24 && m.netSpanX >= 0.70)) &&
+                      (m.selfCrossings >= 2 || m.reversals < 5);
+    const isBackAndForth = m.reversals >= cfg.minReversals &&
+                           m.density >= cfg.minDensity;
+    const isCircularScribble = m.xProgression < 0.40 &&
+                               m.density >= 3.2 &&
+                               (m.totalAbsAngle >= 10.5 || m.selfCrossings >= cfg.minSelfCrossings);
+    const isGesture = !isCursive && (isBackAndForth || isCircularScribble);
     if (!isGesture) return { isScribble: false, hitIds: [] };
     const hitIds = findOverlappedItems(strokePoints, items || [], cfg.overlapPadding);
     return { isScribble: hitIds.length > 0, hitIds };
@@ -1374,23 +1426,63 @@
     const b = currentBoard();
     if (!b || !Array.isArray(b.items)) return false;
     const radius = Math.max(8, state.width * 2) / Math.max(0.2, state.macViewport.zoom || 1);
-    const before = b.items.length;
-    b.items = b.items.filter(it => {
-      if (it.type === 'stroke' && Array.isArray(it.points)) {
-        for (let i = 0; i < it.points.length; i++) {
-          const p = it.points[i];
-          if (pointToSegDist(p.x, p.y, a.x, a.y, c.x, c.y) <= radius + (it.width || 4) / 2) {
-            return false;
+    let modified = false;
+    for (let i = b.items.length - 1; i >= 0; i--) {
+      const it = b.items[i];
+      if (it.type === 'stroke' && Array.isArray(it.points) && it.points.length > 0) {
+        const pts = it.points;
+        const segments = [];
+        let current = [];
+        let anyErased = false;
+        for (let k = 0; k < pts.length; k++) {
+          const p = pts[k];
+          if (pointToSegDist(p.x, p.y, a.x, a.y, c.x, c.y) < radius) {
+            anyErased = true;
+            if (current.length > 0) {
+              segments.push(current);
+              current = [];
+            }
+            continue;
           }
+          if (current.length > 0 && k > 0) {
+            const prev = pts[k - 1];
+            const midX = (prev.x + p.x) * 0.5, midY = (prev.y + p.y) * 0.5;
+            if (segmentsIntersect(prev, p, a, c) || pointToSegDist(midX, midY, a.x, a.y, c.x, c.y) < radius) {
+              anyErased = true;
+              segments.push(current);
+              current = [];
+            }
+          }
+          current.push(p);
         }
-        return true;
+        if (current.length > 0) segments.push(current);
+        if (!anyErased) continue;
+        const minPts = pts.length === 1 ? 1 : 2;
+        const surviving = segments.filter(seg => seg.length >= minPts);
+        modified = true;
+        if (surviving.length === 0) {
+          b.items.splice(i, 1);
+          state.selectedIds.delete(it.id);
+        } else if (surviving.length === 1) {
+          it.points = surviving[0];
+        } else {
+          const replacements = surviving.map((segPts, idx) =>
+            Object.assign({}, it, { id: idx === 0 ? it.id : uid(), points: segPts })
+          );
+          b.items.splice(i, 1, ...replacements);
+        }
+        continue;
       }
       const bb = itemBounds(it);
       const cx = clamp(c.x, bb.x, bb.x + bb.w);
       const cy = clamp(c.y, bb.y, bb.y + bb.h);
-      return Math.hypot(c.x - cx, c.y - cy) > radius;
-    });
-    return b.items.length !== before;
+      if (Math.hypot(c.x - cx, c.y - cy) <= radius) {
+        b.items.splice(i, 1);
+        state.selectedIds.delete(it.id);
+        modified = true;
+      }
+    }
+    return modified;
   }
 
   // ---------- WebSocket Sync & Device Pairing ----------
@@ -1556,6 +1648,11 @@
           refreshBoardSelector();
           render();
         }
+      } else if (msg.type === 'stroke-preview') {
+        if (!msg.boardId || msg.boardId === state.activeBoardId) {
+          state.remoteLiveStroke = msg.stroke || null;
+          render();
+        }
       } else if (msg.type === 'awareness' && msg.role === 'board') {
         if (msg.viewport) state.macViewport = msg.viewport;
         if (msg.activeBoardId && msg.activeBoardId !== state.activeBoardId) {
@@ -1654,6 +1751,9 @@
     }
     if (state.liveStroke) {
       drawStroke(state.liveStroke);
+    }
+    if (state.remoteLiveStroke) {
+      drawStroke(state.remoteLiveStroke);
     }
     if (state.lassoPoints && state.lassoPoints.length > 1) {
       ctx.save();
@@ -2401,13 +2501,37 @@
     ctx.globalAlpha = st.opacity != null ? st.opacity : 1;
     ctx.strokeStyle = st.color || '#5ac8f5';
     ctx.fillStyle = st.color || '#5ac8f5';
-    ctx.lineWidth = st.width || 4;
+    const baseWidth = st.width || 4;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
+    const hasPressure = pts.some(p => p && typeof p.p === 'number');
+    if (hasPressure) {
+      const widthFor = (p) => baseWidth * (0.35 + 1.15 * clamp(typeof p === 'number' ? p : 0.5, 0.05, 1));
+      if (pts.length === 1) {
+        ctx.beginPath();
+        ctx.arc(pts[0].x, pts[0].y, widthFor(pts[0].p) / 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i - 1], b = pts[i];
+          const p0 = typeof a.p === 'number' ? a.p : 0.5;
+          const p1 = typeof b.p === 'number' ? b.p : 0.5;
+          ctx.lineWidth = widthFor((p0 + p1) * 0.5);
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+      return;
+    }
+
+    ctx.lineWidth = baseWidth;
     if (pts.length === 1) {
       ctx.beginPath();
-      ctx.arc(pts[0].x, pts[0].y, (st.width || 4) / 2, 0, Math.PI * 2);
+      ctx.arc(pts[0].x, pts[0].y, baseWidth / 2, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
       return;
@@ -2424,6 +2548,12 @@
     ctx.lineTo(last.x, last.y);
     ctx.stroke();
     ctx.restore();
+  }
+
+  function getPointerPressure(e) {
+    if (!e || e.pointerType !== 'pen') return undefined;
+    const p = typeof e.pressure === 'number' && Number.isFinite(e.pressure) ? e.pressure : 0.5;
+    return clamp(p > 0 ? p : 0.5, 0.05, 1);
   }
 
   // ---------- Pointer Events (Stylus + Palm Rejection) ----------
@@ -2454,6 +2584,12 @@
   }
 
   canvas.addEventListener('pointerdown', (e) => {
+    // True palm rejection: ignore touch events while an active pen gesture is in progress
+    if (e.pointerType === 'touch' &&
+        ((state.activePointer && (state.activePointer.mode === 'draw' || state.activePointer.mode === 'erase' || state.activePointer.mode === 'lasso') && state.activePointer.pointerType === 'pen') ||
+         state.liveStroke)) {
+      return;
+    }
     const rect = canvas.getBoundingClientRect();
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
@@ -2465,6 +2601,7 @@
       // Palm rejection: finger touches pan the Mac viewport instead of drawing
       state.activePointer = {
         id: e.pointerId,
+        pointerType: e.pointerType,
         mode: 'pan',
         lastX: px,
         lastY: py,
@@ -2550,7 +2687,7 @@
       const b = currentBoard();
       const snap = b ? JSON.stringify(b.items || []) : null;
       const erased = eraseAlong(wpt, wpt);
-      state.activePointer = { id: e.pointerId, mode: 'erase', lastWorld: wpt, snap, erased };
+      state.activePointer = { id: e.pointerId, pointerType: e.pointerType, mode: 'erase', lastWorld: wpt, snap, erased };
       canvas.setPointerCapture(e.pointerId);
       emitPadCursor(wpt, true);
       if (erased) render();
@@ -2567,7 +2704,7 @@
         });
         if (hitSelected) {
           const snap = JSON.stringify(b.items || []);
-          state.activePointer = { id: e.pointerId, mode: 'move-selection', lastWorld: wpt, snap, moved: false };
+          state.activePointer = { id: e.pointerId, pointerType: e.pointerType, mode: 'move-selection', lastWorld: wpt, snap, moved: false };
           canvas.setPointerCapture(e.pointerId);
           emitPadCursor(wpt, true);
           return;
@@ -2575,7 +2712,7 @@
       }
       state.selectedIds.clear();
       state.lassoPoints = [{ x: wpt.x, y: wpt.y }];
-      state.activePointer = { id: e.pointerId, mode: 'lasso' };
+      state.activePointer = { id: e.pointerId, pointerType: e.pointerType, mode: 'lasso' };
       canvas.setPointerCapture(e.pointerId);
       emitPadCursor(wpt, true);
       render();
@@ -2583,16 +2720,18 @@
     }
 
     const isHl = state.tool === 'highlighter';
+    const penP = getPointerPressure(e);
+    const initPt = penP != null ? { x: wpt.x, y: wpt.y, p: penP } : { x: wpt.x, y: wpt.y };
     state.liveStroke = {
       id: uid(),
       type: 'stroke',
-      points: [{ x: wpt.x, y: wpt.y }],
+      points: [initPt],
       brush: 'basic',
       width: isHl ? state.width * 3 : state.width,
       color: isHl ? state.hlColor : state.color,
       opacity: isHl ? 0.4 : 1,
     };
-    state.activePointer = { id: e.pointerId, mode: 'draw' };
+    state.activePointer = { id: e.pointerId, pointerType: e.pointerType, mode: 'draw', lastRawWpt: initPt };
     canvas.setPointerCapture(e.pointerId);
     emitPadCursor(wpt, true);
     render();
@@ -2629,13 +2768,16 @@
     }
 
     if (state.activePointer.mode === 'draw' && state.liveStroke) {
+      const penP = getPointerPressure(e);
+      const rawPt = penP != null ? { x: wpt.x, y: wpt.y, p: penP } : wpt;
+      state.activePointer.lastRawWpt = rawPt;
       const pts = state.liveStroke.points;
       const last = pts[pts.length - 1];
       const nextPt = (state.tool === 'pen' && window.PowerformStudio)
-        ? window.PowerformStudio.stabilizePoint(last, wpt, 3)
-        : wpt;
+        ? window.PowerformStudio.stabilizePoint(last, rawPt, 3)
+        : rawPt;
       if (Math.hypot(nextPt.x - last.x, nextPt.y - last.y) > 1.2) {
-        pts.push({ x: nextPt.x, y: nextPt.y });
+        pts.push(penP != null ? { x: nextPt.x, y: nextPt.y, p: penP } : { x: nextPt.x, y: nextPt.y });
         const now = Date.now();
         if (!state._lastPreviewTs || now - state._lastPreviewTs > 36) {
           state._lastPreviewTs = now;
@@ -2739,6 +2881,25 @@
       const stroke = state.liveStroke;
       state.liveStroke = null;
       sendWs({ type: 'stroke-preview', boardId: state.activeBoardId, stroke: null });
+      if (stroke.points.length > 0) {
+        let endPt = state.activePointer.lastRawWpt || null;
+        if (e && e.type !== 'pointercancel' && typeof e.clientX === 'number' && typeof e.clientY === 'number') {
+          const rect = canvas.getBoundingClientRect();
+          const tf = computePadTransform(rect.width, rect.height, state.macViewport);
+          const wEnd = tf.padToWorld(e.clientX - rect.left, e.clientY - rect.top);
+          const lastPt = stroke.points[stroke.points.length - 1];
+          const endP = e.pointerType === 'pen'
+            ? (typeof e.pressure === 'number' && e.pressure > 0 ? clamp(e.pressure, 0.05, 1) : (typeof lastPt.p === 'number' ? lastPt.p : 0.5))
+            : undefined;
+          endPt = endP != null ? { x: wEnd.x, y: wEnd.y, p: endP } : { x: wEnd.x, y: wEnd.y };
+        }
+        if (endPt) {
+          const lastPt = stroke.points[stroke.points.length - 1];
+          if (Math.hypot(endPt.x - lastPt.x, endPt.y - lastPt.y) > 1) {
+            stroke.points.push(endPt);
+          }
+        }
+      }
       if (b) {
         if (!Array.isArray(b.items)) b.items = [];
         if (state.tool === 'pen') {
@@ -3754,6 +3915,14 @@
   }
 
   function downloadExport(filename, content) {
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.saveFile) {
+      window.webkit.messageHandlers.saveFile.postMessage({
+        filename,
+        content,
+        isBase64: false,
+      });
+      return;
+    }
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -3914,23 +4083,26 @@
   window.addEventListener('resize', render);
   render();
 
-  // Auto-connect on startup (browser LAN mode or saved active device; never auto-fill 127.0.0.1 on file://)
+  // Auto-connect on startup (HTTP browser mode or saved active device; never auto-fill 127.0.0.1 on file://)
   (function initConnection() {
+    const isHttp = typeof location !== 'undefined' && (location.protocol === 'http:' || location.protocol === 'https:');
     const host = (typeof location !== 'undefined' && location.hostname) ? location.hostname : '';
-    const isBrowserLan = Boolean(host && host !== 'localhost' && host !== '127.0.0.1');
-    if (isBrowserLan) {
-      const proto = (typeof location !== 'undefined' && location.protocol === 'https:') ? 'wss' : 'ws';
+    if (isHttp && host) {
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
       const lanUrl = `${proto}://${host}:3456`;
-      const devices = loadDevices();
-      if (devices.length === 0) {
-        const autoDev = { id: uid(), name: `Mac (${host})`, host: lanUrl };
-        saveDevices([autoDev]);
-        setActiveDeviceId(autoDev.id);
+      const isRemoteLan = host !== 'localhost' && host !== '127.0.0.1';
+      if (isRemoteLan) {
+        const devices = loadDevices();
+        if (devices.length === 0) {
+          const autoDev = { id: uid(), name: `Mac (${host})`, host: lanUrl };
+          saveDevices([autoDev]);
+          setActiveDeviceId(autoDev.id);
+        }
       }
       renderDevicesList();
       updateDevicePill();
       const active = getActiveDevice();
-      connectWs(active ? active.host : lanUrl);
+      connectWs(isRemoteLan && active ? active.host : lanUrl);
       return;
     }
 
